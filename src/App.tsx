@@ -22,6 +22,7 @@ const EvaluationsPage = React.lazy(() => import("@/pages/evaluations"))
 const EvaluationDetailPage = React.lazy(() => import("@/pages/evaluation-detail"))
 const EvaluationSetPage = React.lazy(() => import("@/pages/evaluation-set"))
 const SystemPage = React.lazy(() => import("@/pages/system"))
+const AiPage = React.lazy(() => import("@/pages/ai"))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -66,6 +67,7 @@ export default function App() {
                     <Route path="/evaluations/sets/:id" element={<EvaluationSetPage />} />
                     <Route path="/evaluations/:id" element={<EvaluationDetailPage />} />
                     <Route path="/system" element={<SystemPage />} />
+                    <Route path="/ai" element={<AiPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </React.Suspense>

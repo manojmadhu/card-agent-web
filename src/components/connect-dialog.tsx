@@ -42,6 +42,7 @@ export function ConnectDialog() {
   const c = useConnection()
   const [base, setBase] = React.useState(c.baseUrl)
   const [token, setToken] = React.useState("")
+  const [apiKey, setApiKeyInput] = React.useState(c.apiKey)
   const [remember, setRemember] = React.useState(c.remember)
   const [busy, setBusy] = React.useState(false)
   const [result, setResult] = React.useState<Role | null>(null)
@@ -49,14 +50,16 @@ export function ConnectDialog() {
     if (c.authPromptOpen) {
       setBase(c.baseUrl)
       setToken("")
+      setApiKeyInput(c.apiKey)
       setResult(null)
     }
-  }, [c.authPromptOpen, c.baseUrl])
+  }, [c.authPromptOpen, c.baseUrl, c.apiKey])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)
     const r = await c.connect(base, token, remember)
+    if (r !== "unknown") c.saveApiKey(apiKey, remember)
     setBusy(false)
     setResult(r)
     if (r === "admin" || (r === "operator" && !token)) c.setAuthPromptOpen(false)
@@ -68,7 +71,7 @@ export function ConnectDialog() {
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><PlugZap className="size-5" /> Connect to the card agent</DialogTitle>
-            <DialogDescription>Validation is open. Card management, runs, statistics, settings and evaluations need the admin token.</DialogDescription>
+            <DialogDescription>Validation is open unless the server requires API keys. Card management, runs, statistics, settings and evaluations need the admin token.</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="base">API base URL</Label>
@@ -78,6 +81,11 @@ export function ConnectDialog() {
           <div className="space-y-1.5">
             <Label htmlFor="token">Admin token</Label>
             <Input id="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="X-Admin-Token (optional for validation only)" autoComplete="off" className="font-mono" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="apikey">API key <span className="text-muted-foreground font-normal">(validation only)</span></Label>
+            <Input id="apikey" type="password" value={apiKey} onChange={(e) => setApiKeyInput(e.target.value)} placeholder="X-API-Key — only when the server requires keys" autoComplete="off" className="font-mono" />
+            <p className="text-muted-foreground text-xs">Not needed with the admin token. Empty = no key.</p>
           </div>
           <div className="flex items-start gap-2">
             <Checkbox id="remember" checked={remember} onCheckedChange={(v) => setRemember(!!v)} />

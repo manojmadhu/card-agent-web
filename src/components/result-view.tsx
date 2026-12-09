@@ -137,6 +137,17 @@ export function ResultDetails({ r, runId }: { r: ValidationResult; runId?: strin
               </div>
             </div>
           ))}
+          {r.ai && (
+            <p className="text-muted-foreground border-t pt-2 text-xs" data-testid="ai-summary">
+              <span className="text-foreground font-medium">AI</span> ({r.ai.mode === "tie_break" ? "tie-break" : "signal"}, {r.ai.model}):{" "}
+              {!r.ai.called
+                ? "not asked — the evidence was clear"
+                : r.ai.status === "ok"
+                  ? `picked ${r.ai.family}${r.ai.variant ? ` / ${r.ai.variant}` : ""} (${r.ai.confidence.toFixed(2)})${r.ai.changed.length ? ` — changed the ${r.ai.changed.join(" and ")}` : " — agrees with the evidence"}`
+                  : `${r.ai.status?.replace(/_/g, " ")}${r.ai.error ? `: ${r.ai.error}` : ""} — evidence only`}
+              {r.ai.called ? ` · ${ms(r.ai.ms)}` : ""}
+            </p>
+          )}
         </CardContent>
       </Card>
       <Card className="gap-3">

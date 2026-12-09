@@ -15,6 +15,13 @@ export function setConnection(c: Connection) {
 }
 export const getConnection = () => current
 
+/** Client API key (X-API-Key) for the validation endpoints when the server requires keys. */
+let apiKey = ""
+export function setApiKey(k: string) {
+  apiKey = k.trim()
+}
+export const getApiKey = () => apiKey
+
 /** Global hook for auth / availability errors (the shell shows a banner or the sign-in dialog). */
 export function onApiError(fn: (e: ApiError) => void) {
   listeners.add(fn)
@@ -84,6 +91,7 @@ export function buildUrl(path: string, query?: RequestOptions["query"]) {
 export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers }
   if (current.adminToken) headers["X-Admin-Token"] = current.adminToken
+  if (apiKey) headers["X-API-Key"] = apiKey
   let body = opts.body
   if (opts.json !== undefined) {
     headers["Content-Type"] = "application/json"
@@ -156,6 +164,7 @@ export async function streamRequest(
 ): Promise<void> {
   const headers: Record<string, string> = { Accept: "text/event-stream" }
   if (current.adminToken) headers["X-Admin-Token"] = current.adminToken
+  if (apiKey) headers["X-API-Key"] = apiKey
   let res: Response
   try {
     res = await fetch(buildUrl(path, query), { method: "POST", body: form, headers, signal })

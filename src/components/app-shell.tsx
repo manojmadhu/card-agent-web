@@ -1,26 +1,6 @@
 import * as React from "react"
 import { NavLink, useLocation, useNavigate } from "react-router-dom"
-import {
-  Activity,
-  ClipboardCheck,
-  CreditCard,
-  FlaskConical,
-  Gauge,
-  History,
-  KeyRound,
-  LogOut,
-  Moon,
-  Plus,
-  ScanLine,
-  Search,
-  ServerCog,
-  SlidersHorizontal,
-  ShieldCheck,
-  Sun,
-  Eye,
-  EyeOff,
-  DatabaseZap,
-} from "lucide-react"
+import { Activity, Bot, ClipboardCheck, CreditCard, DatabaseZap, Eye, EyeOff, FlaskConical, Gauge, History, KeyRound, LogOut, Moon, Plus, ScanLine, Search, ServerCog, ShieldCheck, SlidersHorizontal, Sun } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -80,6 +60,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/evaluations", label: "Evaluations", icon: FlaskConical, admin: true },
       { to: "/settings", label: "Decision settings", icon: SlidersHorizontal },
+      { to: "/ai", label: "AI & API keys", icon: Bot, admin: true },
     ],
   },
   {
@@ -98,6 +79,7 @@ export const TITLES: [RegExp, string][] = [
   [/^\/cards\/.+/, "Card programme"],
   [/^\/cards/, "Card programmes"],
   [/^\/registry/, "Registry & sync"],
+  [/^\/ai/, "AI & API keys"],
   [/^\/evaluations\/sets\/.+/, "Evaluation set"],
   [/^\/evaluations\/.+/, "Evaluation report"],
   [/^\/evaluations/, "Evaluations"],

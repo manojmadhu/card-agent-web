@@ -57,6 +57,15 @@ python3 scripts/seed_demo.py --enterprise ../card-agent-enterprise --token dev-a
 ```
 `seed_demo.py` uses the backend's own synthetic test cards. Never point it at production.
 
+## AI classification and API keys (server schema 2.2)
+
+**Admin → AI & API keys** (`#/ai`) manages two things on the server:
+
+- **AI classification.** Switch it on or off. Set the self-hosted model's endpoint, model name and secret key; the key is write-only and only its last 4 characters are shown. Set the mode (tie-break or weighted signal) and thresholds. **Test connection** checks the form as typed, before saving. Validation results show what the AI did, under *Programme candidates*.
+- **API keys for validation.** Create a key (shown once), revoke it, and switch "Require a key" on or off.
+
+An operator without the admin token can enter an API key in the sign-in dialog (*API key, validation only*). It is sent as `X-API-Key`. Server side: card-agent-enterprise `docs/AI_CLASSIFICATION.md` and `docs/API.md` §9.
+
 ## Production deployment
 
 ```bash
@@ -92,7 +101,7 @@ src/api/          client.ts (fetch, token, errors, SSE POST) · sse.ts · endpoi
 src/auth/         connection.tsx — base URL, admin token storage, role detection, preferences
 src/components/   app-shell (nav, health, Ctrl K palette) · pipeline (live trace, per-photo detail) · photos (per-photo panel, side badges) · card-editor (YAML / form / ROI editor) · reference-manager · review-panel · result-view · common · ui/ (shadcn/ui, Radix)
 src/lib/          card-schema.ts (zod mirror of registry/models.py, incl. sides) · pairing.ts (front/back file pairing) · format.ts · use-validation-stream.ts · use-save-card.ts
-src/pages/        overview, validate, review, runs, run-detail, cards, card-detail, card-new, registry, settings, evaluations, evaluation-set, evaluation-detail, system
+src/pages/        overview, validate, review, runs, run-detail, cards, card-detail, card-new, registry, settings, ai, evaluations, evaluation-set, evaluation-detail, system
 deploy/           Dockerfile, nginx.conf.template
 e2e/              console.e2e.mjs, two-sided.e2e.mjs (Playwright, real API)
 scripts/          seed_demo.py

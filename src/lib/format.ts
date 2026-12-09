@@ -39,6 +39,7 @@ const REASON_TEXT: Record<string, string> = {
   UNKNOWN_CARD_TYPE: "Card programme not recognised",
   AMBIGUOUS_CARD_TYPE: "Two programmes are too close to call",
   AMBIGUOUS_VARIANT: "Variant could not be decided",
+  AI_ASSISTED: "The AI changed the decided card — check it",
   FIELD_UNREADABLE: "Required field unreadable",
   LOW_CONFIDENCE: "Field read with low confidence",
   RULE_FAILED: "Validation rule failed",

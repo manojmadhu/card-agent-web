@@ -3,7 +3,7 @@
 // this device" moves it to localStorage. It is only ever sent as the X-Admin-Token header.
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ApiError, getConnection, onApiError, request, setConnection } from "@/api/client"
+import { ApiError, getConnection, onApiError, request, setApiKey, setConnection } from "@/api/client"
 
 export type Role = "unknown" | "operator" | "admin" | "admin-disabled" | "invalid-token"
 
@@ -43,6 +43,9 @@ interface ConnectionState {
   isAdmin: boolean
   unreachable?: Unreachable
   connect: (baseUrl: string, token: string, remember: boolean) => Promise<Role>
+  /** Client API key for validation (X-API-Key), when the server requires keys. "" forgets it. */
+  apiKey: string
+  saveApiKey: (key: string, remember: boolean) => void
   signOut: () => void
   setPrefs: (p: Partial<Prefs>) => void
   authPromptOpen: boolean
@@ -51,7 +54,7 @@ interface ConnectionState {
 
 const Ctx = React.createContext<ConnectionState | null>(null)
 const DEFAULT_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? ""
-const K = { base: "ca.baseUrl", token: "ca.adminToken", prefs: "ca.prefs" }
+const K = { base: "ca.baseUrl", token: "ca.adminToken", apiKey: "ca.apiKey", prefs: "ca.prefs" }
 
 function read(key: string) {
   try {
@@ -84,6 +87,7 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
   const qc = useQueryClient()
   const [baseUrl, setBaseUrl] = React.useState(() => read(K.base) ?? DEFAULT_BASE)
   const [adminToken, setToken] = React.useState(() => read(K.token) ?? "")
+  const [apiKey, setApiKeyState] = React.useState(() => read(K.apiKey) ?? "")
   const [remember, setRemember] = React.useState(() => {
     try {
       return !!localStorage.getItem(K.token)
@@ -105,6 +109,20 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
   })
 
   setConnection({ baseUrl, adminToken })
+  setApiKey(apiKey)
+
+  const saveApiKey = (key: string, rem: boolean) => {
+    const k = key.trim()
+    try {
+      sessionStorage.removeItem(K.apiKey)
+      localStorage.removeItem(K.apiKey)
+      if (k) (rem ? localStorage : sessionStorage).setItem(K.apiKey, k)
+    } catch {
+      /* storage blocked: keep in memory */
+    }
+    setApiKey(k)
+    setApiKeyState(k)
+  }
 
   const evaluate = React.useCallback(async () => {
     setChecking(true)
@@ -185,7 +203,7 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
     })
 
   return (
-    <Ctx.Provider value={{ baseUrl, adminToken, remember, role, checking, reachable, prefs, isAdmin: role === "admin", unreachable, connect, signOut, setPrefs, authPromptOpen, setAuthPromptOpen }}>
+    <Ctx.Provider value={{ baseUrl, adminToken, remember, role, checking, reachable, prefs, isAdmin: role === "admin", unreachable, connect, apiKey, saveApiKey, signOut, setPrefs, authPromptOpen, setAuthPromptOpen }}>
       {children}
     </Ctx.Provider>
   )

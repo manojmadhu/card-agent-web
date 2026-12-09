@@ -87,6 +87,83 @@ export interface ValidationResult {
   processing_ms: number
   photos?: PhotoInfo[] // 2.1
   missing_sides?: Side[] // 2.1: required sides without a usable photo
+  ai?: AiInfo | null // 2.2: null / absent while AI classification is off
+}
+
+// ------------------------------------------------------------------ AI classification + API keys (server 2.2)
+export type AiMode = "tie_break" | "signal"
+export type AiProvider = "openai" | "ollama"
+
+export interface AiInfo {
+  mode: AiMode
+  model: string
+  called: boolean
+  calls: number
+  status?: "ok" | "no_match" | "low_confidence" | "error" | "circuit_open" | null
+  family?: string | null
+  variant?: string | null
+  confidence: number
+  changed: ("family" | "variant")[]
+  ms: number
+  error?: string | null
+}
+
+export interface AiConfig {
+  enabled: boolean
+  provider: AiProvider
+  endpoint: string
+  model: string
+  mode: AiMode
+  weight: number
+  min_confidence: number
+  min_evidence: number
+  max_candidates: number
+  review_ai_decisions: boolean
+  send_ocr_text: boolean
+  timeout_s: number
+  api_key_set: boolean
+  api_key_hint: string | null
+  ready: boolean
+}
+
+/** PATCH body: any subset; api_key "" clears the key, leaving it out keeps it. */
+export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready">> & { api_key?: string }
+
+export interface AiConfigView {
+  config: AiConfig
+  active: boolean
+  circuit_open: boolean
+  updated_at: string | null
+  allow_public_endpoints: boolean
+  modes: Record<AiMode, string>
+}
+
+export interface AiTestResult {
+  ok: boolean
+  detail: string
+  latency_ms: number
+  url: string
+  model: string
+}
+
+export interface ApiKeyInfo {
+  id: string
+  name: string
+  prefix: string
+  created_at: string
+  created_by?: string
+}
+
+export interface AccessView {
+  require_api_key: boolean
+  keys: ApiKeyInfo[]
+  header: string
+  applies_to: string[]
+}
+
+export interface ApiKeyCreated extends ApiKeyInfo {
+  key: string
+  note: string
 }
 
 // ------------------------------------------------------------------ stream

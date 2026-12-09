@@ -100,6 +100,16 @@ export const api = {
   patchSettings: (patch: T.SettingsValues | Record<string, unknown>) => request<T.SettingsView>("/v1/settings", { method: "PATCH", json: patch }),
   resetSettings: (section?: string) => request<T.SettingsView>("/v1/settings", { method: "DELETE", query: { section } }),
 
+  // ------------------------------------------------------------ 9. AI classification and API keys (server 2.2)
+  aiConfig: () => request<T.AiConfigView>("/v1/ai/config"),
+  patchAiConfig: (patch: T.AiConfigPatch) => request<T.AiConfigView>("/v1/ai/config", { method: "PATCH", json: patch }),
+  resetAiConfig: () => request<T.AiConfigView>("/v1/ai/config", { method: "DELETE" }),
+  testAi: (patch: T.AiConfigPatch = {}) => request<T.AiTestResult>("/v1/ai/test", { method: "POST", json: patch, timeoutMs: 150_000 }),
+  access: () => request<T.AccessView>("/v1/access"),
+  setRequireApiKey: (required: boolean) => request<T.AccessView>("/v1/access", { method: "PATCH", json: { require_api_key: required } }),
+  createApiKey: (name: string) => request<T.ApiKeyCreated>("/v1/access/keys", { method: "POST", json: { name } }),
+  revokeApiKey: (id: string) => request<T.AccessView>(`/v1/access/keys/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
   // ------------------------------------------------------------ 6. evaluation
   uploadEvaluationSet(file: File, name: string) {
     const f = new FormData()

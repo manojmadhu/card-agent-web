@@ -16,12 +16,17 @@ export const qk = {
   review: (q: object) => ["review", q] as const,
   stats: (q: object) => ["stats", q] as const,
   settings: ["settings"] as const,
+  ai: ["ai", "config"] as const,
+  access: ["access"] as const,
   sets: ["evaluation-sets"] as const,
   set: (id: string) => ["evaluation-sets", id] as const,
   evaluations: (setId?: string) => ["evaluations", setId ?? "all"] as const,
   evaluation: (id: string) => ["evaluation", id] as const,
   metrics: ["metrics"] as const,
 }
+
+export const useAiConfig = (enabled = true) => useQuery({ queryKey: qk.ai, queryFn: api.aiConfig, enabled, retry: 0 })
+export const useAccess = (enabled = true) => useQuery({ queryKey: qk.access, queryFn: api.access, enabled, retry: 0 })
 
 export const useReady = (enabled = true) =>
   useQuery({ queryKey: qk.ready, queryFn: api.ready, refetchInterval: 15_000, retry: 0, enabled })
