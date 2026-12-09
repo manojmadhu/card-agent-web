@@ -71,7 +71,10 @@ export default function App() {
                 </React.Suspense>
               </AppShell>
             </HashRouter>
-            <Toaster richColors position="bottom-right" />
+            {/* Toasts sit above the sticky save / apply bars (about 60 px tall). At the default offset a
+                toast covered the Save and Apply buttons, and with the pointer resting on it the toast never
+                timed out, so clicks landed on the toast instead of the button. */}
+            <Toaster richColors position="bottom-right" offset={{ bottom: 88, right: 24 }} mobileOffset={{ bottom: 88 }} />
           </TooltipProvider>
         </ConnectionProvider>
       </QueryClientProvider>
