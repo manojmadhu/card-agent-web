@@ -13,7 +13,8 @@ import { AuthImage, ConfirmDialog, ErrorState, Kv, LoadingRows, PageHeader } fro
 import { CardForm, RoiEditor, YamlEditor } from "@/components/card-editor"
 import { ReferenceManager } from "@/components/reference-manager"
 import { SourceBadge } from "@/pages/cards"
-import { useCard, useCardYaml, useInvalidateCards, useReferences } from "@/api/queries"
+import { qk, useCard, useCardYaml, useInvalidateCards, useReferences } from "@/api/queries"
+import { useQueryClient } from "@tanstack/react-query"
 import { api } from "@/api/endpoints"
 import type { CardFamily, CardView } from "@/api/types"
 import { useConnection } from "@/auth/connection"
@@ -35,13 +36,13 @@ export default function CardDetailPage() {
   const yamlQ = useCardYaml(id)
   const nav = useNavigate()
   const saver = useSaveCard()
+  const qc = useQueryClient()
   const invalidate = useInvalidateCards()
+  // draft = unsaved edits; null = show the server's definition. It is never seeded from the cache:
+  // re-seeding after a save copied the *previous* YAML (the refetch had not returned yet) into the
+  // draft, so the page showed the old values as "Unsaved changes" and a second Save wrote them back.
   const [draft, setDraft] = React.useState<string | null>(null)
   const [del, setDel] = React.useState(false)
-
-  React.useEffect(() => {
-    if (yamlQ.data != null && draft == null) setDraft(yamlQ.data)
-  }, [yamlQ.data, draft])
 
   if (card.isLoading) return <LoadingRows rows={8} />
   if (card.isError) return <ErrorState error={card.error} onRetry={() => card.refetch()} />
@@ -60,8 +61,9 @@ export default function CardDetailPage() {
     if (!parsed.card) return toast.error("Fix the definition first", { description: parsed.issues[0]?.message })
     const out = await saver.save(id, text, force)
     if (out) {
+      // show what was just saved until the refetch (started by the save) returns the server's copy
+      qc.setQueryData(qk.cardYaml(id), text)
       setDraft(null)
-      yamlQ.refetch()
     }
   }
   const setFromForm = (f: CardFamily) => setDraft(cardToYaml(f))
