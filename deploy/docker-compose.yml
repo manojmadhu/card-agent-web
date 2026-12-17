@@ -1,0 +1,26 @@
+# Card Agent web console, served by Node (no nginx). The browser calls the card-agent API directly at
+# CARD_AGENT_API_URL, so that server must list the console's address in api.cors_origins.
+#   CARD_AGENT_API_URL=http://<api-server>:8080 docker compose -f deploy/docker-compose.yml up -d --build
+# Console: http://127.0.0.1:8081
+#
+# Settings (deploy/.env next to this file, or the shell):
+#   CARD_AGENT_API_URL     API address as the users' browsers reach it (required, built into the bundle)
+#   CONSOLE_PUBLISH_ADDR   host address to publish on   default 127.0.0.1  (0.0.0.0 = other PCs)
+#   CONSOLE_PUBLISH_PORT   host port                    default 8081
+name: card-agent-console
+
+services:
+  console:
+    image: card-agent-console:${CONSOLE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        VITE_API_BASE: ${CARD_AGENT_API_URL:?set CARD_AGENT_API_URL, e.g. http://10.0.0.5:8080}
+    ports:
+      - "${CONSOLE_PUBLISH_ADDR:-127.0.0.1}:${CONSOLE_PUBLISH_PORT:-8081}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
