@@ -39,6 +39,20 @@ Everything stays backward compatible. One-sided programmes, one-photo validation
 
 ![Front and back validation](docs/screenshots/two-sided/01-front-back-accept.png)
 
+## Field boxes per reference image (API branch `feature/field-layout`)
+
+The agent reads each field from the OCR lines that fall inside the field's box, and each reference image can have **its own boxes**, so a print run that puts the name or expiry elsewhere needs new boxes, not a new programme. In the console:
+
+- **Reference images → open an image → Field layout.** The image is shown in the card frame with every field's box: dashed = the card definition's box, solid = this image's own. **Detect** reads the image with OCR and places each field on the text matching its format (or following its label); drag a box to move it, drag a corner to resize, drag on the image to draw the selected field's box, arrow keys to nudge (Shift resizes). **Save** stores the boxes; **Use card layout** removes them; the ↶ button on a field returns just that field to the card's box. Nothing is stored until you save.
+- Thumbnails of images with their own boxes carry a **boxes** badge; the programme's *Field layout* tab lists them.
+- **Results** say where each value was read: *layout box*, *box crop OCR*, *next to label*, *anywhere on card* or *vision model*, with **ref boxes** when the image's own boxes were used. The straightened card draws the box each value came from.
+
+Against a server without per-reference boxes, the Field layout button is hidden and everything else is unchanged.
+
+| Card definition's boxes: the name is printed elsewhere | After **Detect** |
+|---|---|
+| ![card boxes](docs/screenshots/field-layout/01-card-boxes.png) | ![detected](docs/screenshots/field-layout/02-detected.png) |
+
 ## Quick start (development)
 
 ```bash
@@ -88,10 +102,11 @@ To serve the console from a different origin than the API instead, set the API b
 ```bash
 npm run typecheck   # TypeScript, strict
 npm run lint        # oxlint
-npm test            # vitest: SSE parser, card schema mirror (incl. sides), front/back file pairing, PII masking, error mapping, metrics parser
+npm test            # vitest: field-box geometry, SSE parser, card schema mirror (incl. sides), front/back file pairing, PII masking, error mapping, metrics parser
 npm run build
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e             # 23 end-to-end steps, real browser + real API (2.0 or 2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:two-sided   # 16 two-sided steps (2.1 server)
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delta npm run e2e:field-layout   # 11 steps: detect, drag, save, validate (field-layout server)
 ```
 
 ## Project layout

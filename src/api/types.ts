@@ -22,11 +22,18 @@ export interface CardInfo {
 export interface FieldResult {
   value: string | null
   confidence: number
-  source: "ocr_roi" | "ocr_fulltext" | "vlm" | "none"
+  /** ocr_layout: OCR line(s) in the field box · ocr_roi: OCR of the box crop · ocr_label: text by the field's label */
+  source: FieldSource
   valid_format: boolean
   valid_until?: string | null
   side?: Side // 2.1: side the field is printed on
+  /** where the value was read, [x0, y0, x1, y1] fractions of the reference image (field-layout servers) */
+  box?: number[] | null
+  /** boxes used: the matched reference image's own, or the card definition's roi */
+  layout?: "reference" | "card" | null
 }
+
+export type FieldSource = "ocr_layout" | "ocr_roi" | "ocr_label" | "ocr_fulltext" | "vlm" | "none"
 
 export interface RuleResult {
   rule: string
@@ -303,6 +310,51 @@ export interface ReferenceInfo {
   source: string
   added_at: string
   side?: Side // 2.1 (absent = front)
+  /** field-layout servers: "reference" when this image has its own field boxes */
+  layout?: "reference" | "card"
+  layout_fields?: string[]
+}
+
+// ------------------------------------------------------------------ field boxes per reference image
+export type Box = [number, number, number, number]
+
+export interface ReferenceLayout {
+  fields: Record<string, Box>
+  source: "manual" | "detected"
+  updated_at?: string
+  updated_by?: string
+}
+
+export interface ReferenceLayoutView {
+  family: string
+  ref_id: string
+  variant?: string
+  side: Side
+  layout: ReferenceLayout | null
+  /** the box every field of this side uses with this reference */
+  effective: Record<string, { box: Box; from: "reference" | "card" }>
+  unknown_fields: string[]
+  registry_version?: string
+}
+
+export interface LayoutSuggestion {
+  found: boolean
+  box: Box
+  text: string | null
+  confidence: number
+  method: "pattern" | "label" | "card"
+}
+
+export interface LayoutDetectResult {
+  family: string
+  ref_id: string
+  side: Side
+  suggested: Record<string, LayoutSuggestion>
+  found: number
+  fields: number
+  saved: boolean
+  layout?: ReferenceLayout
+  lines: { text: string; box: Box; conf: number }[]
 }
 
 export interface ReferenceList {

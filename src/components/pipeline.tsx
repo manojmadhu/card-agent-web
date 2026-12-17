@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { AuthImage, DecisionBadge, ScoreBar, StepIcon } from "@/components/common"
 import { useConnection } from "@/auth/connection"
 import { SideBadge } from "@/components/photos"
+import { sourceLabel } from "@/lib/layout"
 
 export const STEP_META: Record<string, { title: string; short: string; stage: string; explain: string }> = {
   ingest: { title: "Ingest", short: "Ingest", stage: "0", explain: "Photo received and decoded." },
@@ -387,7 +388,10 @@ function SingleStepDetail({ step }: { step: StepState }) {
                   <TableCell className="text-xs">{f.name}{f.required && <span className="text-reject">*</span>}</TableCell>
                   {d.fields?.some((x: any) => x.side) && <TableCell><SideBadge side={f.side} /></TableCell>}
                   <TableCell>{f.value ? <Mono>{f.value}{f.iso && <span className="text-muted-foreground"> → valid until {f.iso}</span>}</Mono> : (d.missing_sides ?? []).includes(f.side) ? <span className="text-muted-foreground text-xs">not photographed</span> : <span className="text-reject text-xs">not read</span>}</TableCell>
-                  <TableCell className="text-muted-foreground text-xs">{f.source}</TableCell>
+                  <TableCell className="text-muted-foreground text-xs">
+                    {sourceLabel(f.source)}
+                    {f.layout === "reference" && f.box && <Badge variant="outline" className="ml-1 h-4 px-1 text-[9px]">ref boxes</Badge>}
+                  </TableCell>
                   <TableCell className="tabular text-right text-xs">{f.confidence ? n2(f.confidence) : "—"}</TableCell>
                   <TableCell className="text-right">{f.ok ? <StepIcon status="pass" className="ml-auto size-3.5" /> : <StepIcon status="fail" className="ml-auto size-3.5" />}</TableCell>
                 </TableRow>
