@@ -39,7 +39,7 @@ Everything stays backward compatible. One-sided programmes, one-photo validation
 
 ![Front and back validation](docs/screenshots/two-sided/01-front-back-accept.png)
 
-## Field boxes per reference image (API branch `feature/field-layout`)
+## Field boxes per reference image (API branch `feature/ai-field-layout`, or `feature/field-layout` without AI)
 
 The agent reads each field from the OCR lines that fall inside the field's box, and each reference image can have **its own boxes**, so a print run that puts the name or expiry elsewhere needs new boxes, not a new programme. In the console:
 
