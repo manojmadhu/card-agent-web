@@ -1,6 +1,6 @@
 // Reference images of a programme, per variant: list, view, upload (with card detection), delete.
 import * as React from "react"
-import { AlertTriangle, ImagePlus, Loader2, Trash2, Upload } from "lucide-react"
+import { AlertTriangle, ImagePlus, Loader2, SquareDashedMousePointer, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,6 +16,7 @@ import { ApiError } from "@/api/client"
 import type { CardFamily, ReferenceInfo, Side, UploadRefResult } from "@/api/types"
 import { effectiveSides } from "@/lib/card-schema"
 import { SideBadge } from "@/components/photos"
+import { FieldLayoutEditor } from "@/components/field-layout-editor"
 import { dateTime, rgbHex } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -24,6 +25,7 @@ export function ReferenceManager({ family, def }: { family: string; def: CardFam
   const [detect, setDetect] = React.useState(true)
   const [view, setView] = React.useState<(ReferenceInfo & { variant: string }) | null>(null)
   const [del, setDel] = React.useState<(ReferenceInfo & { variant: string }) | null>(null)
+  const [layoutFor, setLayoutFor] = React.useState<(ReferenceInfo & { variant: string }) | null>(null)
   const [busy, setBusy] = React.useState<string | null>(null)
   const [last, setLast] = React.useState<UploadRefResult | null>(null)
   const invalidate = useInvalidateCards()
@@ -129,6 +131,7 @@ export function ReferenceManager({ family, def }: { family: string; def: CardFam
                               <div className="truncate text-[10px] text-white">{r.filename}</div>
                             </div>
                             {r.source === "registry" && <Badge className="absolute top-1 left-1 h-4 px-1 text-[9px]">git</Badge>}
+                            {r.layout === "reference" && <Badge variant="secondary" className="absolute top-1 right-1 h-4 px-1 text-[9px]" title={`own field boxes: ${(r.layout_fields ?? []).join(", ")}`}>boxes</Badge>}
                           </button>
                         ))}
                         <label
@@ -161,12 +164,21 @@ export function ReferenceManager({ family, def }: { family: string; def: CardFam
               <AuthImage path={api.referenceImagePath(family, view.ref_id)} alt={view.filename} className="w-full rounded-lg border" />
               <div className="flex items-center justify-between gap-2">
                 <div className="text-muted-foreground font-mono text-[11px] break-all">ref {view.ref_id} · sha256 {view.sha256.slice(0, 16)}…</div>
-                <Button variant="outline" size="sm" className="text-reject" onClick={() => { setDel(view); setView(null) }}><Trash2 /> Delete</Button>
+                <div className="flex shrink-0 gap-2">
+                  {view.layout !== undefined && (
+                    <Button variant="outline" size="sm" onClick={() => { setLayoutFor(view); setView(null) }}>
+                      <SquareDashedMousePointer /> Field layout{view.layout === "reference" ? ` (${view.layout_fields?.length ?? 0} own)` : ""}
+                    </Button>
+                  )}
+                  <Button variant="outline" size="sm" className="text-reject" onClick={() => { setDel(view); setView(null) }}><Trash2 /> Delete</Button>
+                </div>
               </div>
             </>
           )}
         </DialogContent>
       </Dialog>
+
+      <FieldLayoutEditor family={family} def={def} reference={layoutFor} open={!!layoutFor} onOpenChange={(o) => !o && setLayoutFor(null)} />
 
       <ConfirmDialog
         open={!!del}

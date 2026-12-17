@@ -337,8 +337,10 @@ function LayoutTab({ id, def, onChange, readOnly }: { id: string; def: CardFamil
   // regions belong to one side and are drawn on a reference image of that side
   const ref = v?.references.find((r) => (r.side ?? "front") === side)
   const sideFields = def.fields.filter((f) => (f.side ?? "front") === side)
+  const ownBoxes = (refs.data?.variants ?? []).flatMap((x) => x.references.filter((r) => r.layout === "reference").map((r) => ({ ...r, variant: x.id })))
   const vd = def.variants.find((x) => x.id === variant)
-  const image = ref ? <AuthImage path={api.referenceImagePath(id, ref.ref_id)} alt="reference" /> : <div style={{ background: side === "front" ? rgbHex(vd?.body_color_rgb) : "var(--muted)" }} />
+  // servers with per-reference boxes (ref.layout present) also serve the image in the card frame the regions are measured on
+  const image = ref ? <AuthImage path={api.referenceImagePath(id, ref.ref_id, ref.layout !== undefined ? "card" : undefined)} alt="reference" /> : <div style={{ background: side === "front" ? rgbHex(vd?.body_color_rgb) : "var(--muted)" }} />
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
       <Card>
@@ -385,6 +387,13 @@ function LayoutTab({ id, def, onChange, readOnly }: { id: string; def: CardFamil
             </div>
           ))}
           <p className="text-muted-foreground pt-2">Photos are aligned to the reference (ORB + RANSAC homography) before fields are read, so regions are relative to the reference card, not the photo.</p>
+          {ownBoxes.length > 0 ? (
+            <p className="text-chart-4 pt-1">
+              {ownBoxes.length} reference image(s) have their own field boxes ({ownBoxes.map((r) => `${r.variant}/${r.filename}`).slice(0, 3).join(", ")}{ownBoxes.length > 3 ? ", …" : ""}). Photos matched to them use those boxes; these regions apply to the fields they do not set.
+            </p>
+          ) : (
+            v?.references.some((r) => r.layout !== undefined) && <p className="text-muted-foreground pt-1">These are the card's default boxes. A print run that places fields elsewhere can get its own boxes per reference image: Reference images → open an image → Field layout (detect or mark).</p>
+          )}
         </CardContent>
       </Card>
     </div>

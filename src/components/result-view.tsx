@@ -10,6 +10,7 @@ import { maskValue, ms, reasonLabel } from "@/lib/format"
 import { useConnection } from "@/auth/connection"
 import { cn } from "@/lib/utils"
 import { PhotosPanel, SideBadge } from "@/components/photos"
+import { sourceLabel } from "@/lib/layout"
 
 export function ResultSummary({ r, runLink = true, runId }: { r: ValidationResult; runLink?: boolean; runId?: string }) {
   const { isAdmin } = useConnection()
@@ -56,7 +57,6 @@ export function FieldsTable({ r }: { r: ValidationResult }) {
         <TableRow>
           <TableHead>Field</TableHead>
           <TableHead>Value</TableHead>
-          <TableHead>Source</TableHead>
           <TableHead className="w-32">Confidence</TableHead>
           <TableHead className="text-right">Format</TableHead>
         </TableRow>
@@ -70,8 +70,13 @@ export function FieldsTable({ r }: { r: ValidationResult }) {
             <TableCell className="font-mono text-xs">
               {f.value ? maskValue(k, f.value, prefs.maskPii) : f.side && missing.has(f.side) ? <span className="text-muted-foreground font-sans">not photographed — {f.side} side missing</span> : <span className="text-reject">not read</span>}
               {f.valid_until && <span className="text-muted-foreground"> · valid until {f.valid_until}</span>}
+              {f.value && (
+                <div className="text-muted-foreground mt-0.5 flex items-center gap-1 font-sans text-[11px]" title={f.box ? `read from box [${f.box.map((v) => v.toFixed(3)).join(", ")}]` : undefined}>
+                  {sourceLabel(f.source)}
+                  {f.layout === "reference" && f.box && <Badge variant="outline" className="h-4 px-1 text-[9px]">ref boxes</Badge>}
+                </div>
+              )}
             </TableCell>
-            <TableCell className="text-muted-foreground text-xs">{f.source}</TableCell>
             <TableCell>
               <div className="flex items-center gap-2">
                 <ScoreBar value={f.confidence} tone={f.confidence >= 0.55 ? "bg-accept" : "bg-review"} />

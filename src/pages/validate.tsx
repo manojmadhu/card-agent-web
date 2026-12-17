@@ -231,7 +231,7 @@ function SingleValidate() {
     toast.info(`Add a photo of the ${missing}, then validate again — both photos are sent together.`)
   }
 
-  const fieldsDetail = s.steps.find((x) => x.id === "fields")?.detail as { fields?: { name: string; roi: number[]; ok: boolean; side?: Side }[]; photos?: { photo: number; side: Side; fields: string[] }[] } | undefined
+  const fieldsDetail = s.steps.find((x) => x.id === "fields")?.detail as { fields?: { name: string; roi: number[]; ok: boolean; side?: Side; box?: number[] | null }[]; photos?: { photo: number; side: Side; fields: string[] }[] } | undefined
   const r = s.result
   const missing = r?.missing_sides ?? []
 
@@ -322,7 +322,7 @@ function SingleValidate() {
                         )}
                       </div>
                     )}
-                    <CardOverlay src={p.url} rois={p.rois?.map((f) => ({ name: f.name, roi: f.roi, ok: f.ok }))} scanning={s.running} stage={stage} />
+                    <CardOverlay src={p.url} rois={p.rois?.map((f) => ({ name: f.name, roi: f.box ?? f.roi, ok: f.ok }))} scanning={s.running} stage={stage} />
                   </div>
                 ))
               : inputs.length

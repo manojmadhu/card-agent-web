@@ -304,3 +304,18 @@ The container is `nginx-unprivileged` on port 8080 with health check `/console-h
 - **Evaluate.** In `manifest.json`, a case may use `"files": {"front": "a.jpg", "back": "b.jpg"}` or `"files": ["a.jpg", "b.jpg"]` instead of `"file"`. The report lists both files.
 - **Tune.** `scoring.sides_mismatch_geometry` sets how weak the geometric agreement between the two photos may get before the agent reports `SIDES_MISMATCH`. Use what-if evaluation before applying, as for any threshold (5.3).
 
+## 12. Field boxes per reference image (API `feature/field-layout`)
+
+**Why.** Reading a field by cropping its region fails when the region is slightly off or a print run moves the field. The API now reads the whole card once, keeps each OCR line's position, and gives a field the line(s) inside its box (`source: ocr_layout`), falling back to the crop (`ocr_roi`), the text by the field's label (`ocr_label`), a pattern anywhere (`ocr_fulltext`) and the VLM. Each reference image can carry its own boxes; photos matched to it use them (`layout: "reference"`).
+
+**Console.**
+- `src/components/field-layout-editor.tsx`: the editor dialog (Reference images → image → *Field layout*). Image from `GET …/references/{ref_id}/image?frame=card` (the card frame boxes are measured on). Detect = `POST …/layout/detect` (suggestions only; the draft is saved with `PUT …/layout`, `source: detected` when unchanged, else `manual`). *Use card layout* = `DELETE …/layout`. Pointer drag to move/resize/draw, arrow keys to nudge; unsaved changes ask before closing.
+- `src/lib/layout.ts`: box geometry (normalise, move, resize, minimum 1 %), source labels; unit-tested in `src/__tests__/layout.test.ts`.
+- Result and stage tables show the source and a *ref boxes* badge; the straightened card draws `fields.*.box` (falling back to the region).
+- The card-level *Field layout* tab draws regions on the card-frame image too, and lists reference images that have their own boxes.
+- Types: `FieldResult.box`, `FieldResult.layout`, `FieldSource`, `ReferenceInfo.layout`/`layout_fields`, `ReferenceLayoutView`, `LayoutDetectResult`. All optional: older servers keep working, and the Field layout button only appears when the server reports `layout` on references.
+
+**Verification.** `npm run e2e:field-layout` (11 steps against a live API and Chrome): a print run whose name is outside the card's region is not read; Detect finds all three fields; a box is dragged and resized; Save marks the thumbnail; after saving all three references the same photo is ACCEPTed with *layout box · ref boxes*; *Use card layout* removes one image's boxes.
+
+![Detected boxes](screenshots/field-layout/02-detected.png)
+

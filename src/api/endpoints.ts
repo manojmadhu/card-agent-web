@@ -29,6 +29,7 @@ function photoForm(p: CardPhotos, requestId?: string) {
 }
 
 const Y = { "Content-Type": "application/yaml" }
+const refLayout = (id: string, refId: string) => `/v1/cards/${encodeURIComponent(id)}/references/${encodeURIComponent(refId)}/layout`
 
 export const api = {
   // ------------------------------------------------------------ 1. validation
@@ -60,7 +61,15 @@ export const api = {
   deleteCard: (id: string, force = false) =>
     request<{ family: string; references_deleted: number; registry_version: string; note?: string }>(`/v1/cards/${encodeURIComponent(id)}`, { method: "DELETE", query: { force: force || undefined } }),
   listReferences: (id: string) => request<T.ReferenceList>(`/v1/cards/${encodeURIComponent(id)}/references`),
-  referenceImagePath: (id: string, refId: string) => `/v1/cards/${encodeURIComponent(id)}/references/${encodeURIComponent(refId)}/image`,
+  /** `card`: straightened to the card frame that field boxes are measured on */
+  referenceImagePath: (id: string, refId: string, frame?: "card") =>
+    `/v1/cards/${encodeURIComponent(id)}/references/${encodeURIComponent(refId)}/image` + (frame ? `?frame=${frame}` : ""),
+  getReferenceLayout: (id: string, refId: string) => request<T.ReferenceLayoutView>(refLayout(id, refId)),
+  putReferenceLayout: (id: string, refId: string, fields: Record<string, T.Box>, source: "manual" | "detected" = "manual") =>
+    request<T.ReferenceLayoutView>(refLayout(id, refId), { method: "PUT", json: { fields, source } }),
+  deleteReferenceLayout: (id: string, refId: string) => request<T.ReferenceLayoutView>(refLayout(id, refId), { method: "DELETE" }),
+  detectReferenceLayout: (id: string, refId: string, save = false) =>
+    request<T.LayoutDetectResult>(refLayout(id, refId) + "/detect", { method: "POST", query: { save }, timeoutMs: 120_000 }),
   uploadReferences(id: string, variant: string, files: File[], detectCard = true, side?: T.Side) {
     const f = new FormData()
     files.forEach((x) => f.append("images", x, x.name))
