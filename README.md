@@ -53,6 +53,16 @@ Against a server without per-reference boxes, the Field layout button is hidden 
 |---|---|
 | ![card boxes](docs/screenshots/field-layout/01-card-boxes.png) | ![detected](docs/screenshots/field-layout/02-detected.png) |
 
+## Custom rules (API branch `feature/ai-field-layout`)
+
+Checks on the finished result, after the pipeline has decided and before the result is stored and returned. They can only make a decision stricter; the pipeline's own decision is always returned too (`custom_rules.pipeline`).
+
+- **Quality → Custom rules** (admin): switch them on or off; rename the request parameters (`expected_card_type`, `expected_variant`, `expected_fields` by default) with a ready-to-copy example request; add, edit, switch off or delete rules (expected card type / variant / field values sent by the caller, and admin rules: field required, equals, one of, pattern, minimum confidence, days to expiry; outcome REJECT or REVIEW, reason code, message, programmes); **Test on a run** checks a stored run against the saved rules without changing anything.
+- **Validate a card → Expected card (optional):** pick the expected card type and variant, or type expected field values; they are sent under the configured names.
+- **Results:** when the rules changed the decision, the headline says "Changed by custom rules · pipeline decided ACCEPT"; the Result tab has a **Custom rules** panel with every check (expected, got, reason, outcome).
+
+![Custom rules page](docs/screenshots/custom-rules/01-page.png)
+
 ## Quick start (development)
 
 ```bash
@@ -107,6 +117,7 @@ npm run build
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e             # 23 end-to-end steps, real browser + real API (2.0 or 2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:two-sided   # 16 two-sided steps (2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delta npm run e2e:field-layout   # 11 steps: detect, drag, save, validate (field-layout server)
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 10 steps: rules page, expected card, rename, add/test/delete a rule
 ```
 
 ## Project layout

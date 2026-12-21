@@ -1,6 +1,6 @@
 // Drives POST /v1/cards/validate/stream and exposes the live StepState list to React.
 import * as React from "react"
-import { api, type CardPhotos } from "@/api/endpoints"
+import { api, type CardPhotos, type ExpectedSend } from "@/api/endpoints"
 import { ApiError } from "@/api/client"
 import type { StepState, StreamPhoto, StreamSnapshot, ValidationResult } from "@/api/types"
 
@@ -44,7 +44,7 @@ export function useValidationStream() {
   const [state, setState] = React.useState<StreamState>({ steps: pendingSteps(), photos: [], running: false })
   const ctl = React.useRef<AbortController | null>(null)
 
-  const start = React.useCallback(async (photos: CardPhotos, opts: { requestId?: string; store?: boolean }) => {
+  const start = React.useCallback(async (photos: CardPhotos, opts: { requestId?: string; store?: boolean; expected?: ExpectedSend }) => {
     ctl.current?.abort()
     const ac = new AbortController()
     ctl.current = ac

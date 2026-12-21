@@ -95,6 +95,7 @@ export interface ValidationResult {
   photos?: PhotoInfo[] // 2.1
   missing_sides?: Side[] // 2.1: required sides without a usable photo
   ai?: AiInfo | null // 2.2: null / absent while AI classification is off
+  custom_rules?: CustomRulesInfo | null // checked after the pipeline (docs/CUSTOM_RULES.md); null = none applied
 }
 
 // ------------------------------------------------------------------ AI classification + API keys (server 2.2)
@@ -569,3 +570,86 @@ export interface Ready {
   runs_recorded: boolean
   settings_overrides: boolean
 }
+
+// ------------------------------------------------------------------ custom rules (after the pipeline)
+export type CustomRuleType =
+  | "card_type_match" | "variant_match" | "fields_match"
+  | "field_required" | "field_equals" | "field_in" | "field_regex" | "min_confidence" | "expiry_min_days"
+
+export interface CustomRuleCheck {
+  rule: string
+  name: string
+  type: CustomRuleType | string
+  passed: boolean
+  expected?: unknown
+  actual?: unknown
+  detail?: string | null
+  outcome?: "REJECT" | "REVIEW" | null
+  reason?: string | null
+  message?: string | null
+}
+
+/** Caller expectations, by meaning (the request parameter names are configurable). */
+export interface Expectations {
+  card_type?: string
+  variant?: string
+  fields?: Record<string, string>
+}
+
+export interface CustomRulesInfo {
+  status: "pass" | "fail"
+  changed: boolean // final status differs from the pipeline's
+  pipeline: { status: Decision; reasons: string[] }
+  expected: Expectations
+  results: CustomRuleCheck[]
+  version?: string | null
+}
+
+export interface CustomRule {
+  id: string
+  name: string
+  enabled: boolean
+  type: CustomRuleType
+  families: string[] // empty = every programme
+  field?: string | null
+  value?: string | null
+  values: string[]
+  pattern?: string | null
+  target: "family" | "variant"
+  min?: number | null
+  days?: number | null
+  outcome: "REJECT" | "REVIEW"
+  reason: string
+  message: string
+}
+
+export interface CustomRulesParams {
+  card_type: string
+  variant: string
+  fields: string
+}
+
+export interface CustomRulesConfig {
+  enabled: boolean
+  params: CustomRulesParams
+  rules: CustomRule[]
+}
+
+export interface CustomRulesView {
+  config: CustomRulesConfig
+  updated_at: string | null
+  rule_types: Record<string, { kind: "expectation" | "admin"; needs: string[]; help: string; default_reason: string }>
+  reserved_params: string[]
+}
+
+export interface CustomRulesTest {
+  status: Decision
+  reasons: string[]
+  pipeline: { status: Decision; reasons: string[] }
+  custom_rules: CustomRulesInfo | null
+  applied: boolean
+  expectation_rules: string[]
+}
+
+export const DEFAULT_PARAMS: CustomRulesParams = { card_type: "expected_card_type", variant: "expected_variant", fields: "expected_fields" }
+

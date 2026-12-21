@@ -1,6 +1,7 @@
 // Read-only view of a ValidationResult (schema 2.0): identification, fields, rules, quality, timings.
 import { Link } from "react-router-dom"
-import type { ValidationResult } from "@/api/types"
+import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react"
+import type { CustomRulesInfo, ValidationResult } from "@/api/types"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -108,6 +109,16 @@ export function ResultDetails({ r, runId }: { r: ValidationResult; runId?: strin
           </CardContent>
         </Card>
       )}
+      {r.custom_rules && (
+        <Card className={cn("gap-3 lg:col-span-2", r.custom_rules.changed && "border-review/50")}>
+          <CardHeader>
+            <CardTitle className="text-sm">Custom rules · {r.custom_rules.status === "pass" ? "all passed" : `${r.custom_rules.results.filter((c) => !c.passed).length} failed`}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CustomRulesPanel info={r.custom_rules} />
+          </CardContent>
+        </Card>
+      )}
       <Card className="gap-3">
         <CardHeader>
           <CardTitle className="text-sm">Extracted fields</CardTitle>
@@ -201,6 +212,56 @@ export function DecisionHeadline({ r }: { r: ValidationResult }) {
       <div className="text-sm">
         <div className="font-medium">{r.status === "ACCEPT" ? "Card accepted automatically" : r.status === "REVIEW" ? "A person must decide" : "Card rejected"}</div>
         <div className="text-muted-foreground text-xs">{r.reasons.length ? reasonLabel(r.reasons[0]) : "All checks passed"}</div>
+        {r.custom_rules?.changed && (
+          <div className="text-review mt-0.5 flex items-center gap-1 text-xs" data-testid="custom-rules-changed">
+            <ShieldAlert className="size-3.5" /> Changed by custom rules · pipeline decided {r.custom_rules.pipeline.status}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const show = (v: unknown) => (v == null ? "—" : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v))
+
+/** Custom rules checked after the pipeline: final vs pipeline decision, and every check. */
+export function CustomRulesPanel({ info }: { info: CustomRulesInfo }) {
+  const exp = info.expected ?? {}
+  return (
+    <div className="space-y-3 text-sm" data-testid="custom-rules-panel">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Pipeline decided</span>
+        <DecisionBadge status={info.pipeline.status} />
+        {info.pipeline.reasons.length > 0 && <span className="text-muted-foreground font-mono">{info.pipeline.reasons.join(", ")}</span>}
+        {info.changed && <span className="text-review">→ changed by the custom rules</span>}
+      </div>
+      {(exp.card_type || exp.variant || exp.fields) && (
+        <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <span className="text-foreground font-medium">Expected</span>
+          {exp.card_type && <span>card type <span className="text-foreground font-mono">{exp.card_type}</span></span>}
+          {exp.variant && <span>variant <span className="text-foreground font-mono">{exp.variant}</span></span>}
+          {exp.fields && <span>fields <span className="text-foreground font-mono">{Object.keys(exp.fields).join(", ")}</span></span>}
+        </div>
+      )}
+      <div className="divide-y rounded-md border">
+        {info.results.length === 0 && <p className="text-muted-foreground p-2 text-xs">No rule applied.</p>}
+        {info.results.map((c) => (
+          <div key={c.rule} className="flex items-start gap-2 p-2 text-xs">
+            {c.passed ? <CheckCircle2 className="text-accept mt-0.5 size-4 shrink-0" /> : <XCircle className={cn("mt-0.5 size-4 shrink-0", c.outcome === "REVIEW" ? "text-review" : "text-reject")} />}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium">{c.name}</span>
+                {!c.passed && c.reason && <Badge variant="outline" className="font-mono text-[10px]">{c.reason}</Badge>}
+                {!c.passed && c.outcome && <span className="text-muted-foreground">→ {c.outcome}</span>}
+              </div>
+              {!c.passed && c.message && <div>{c.message}</div>}
+              <div className="text-muted-foreground">
+                expected <span className="font-mono">{show(c.expected)}</span> · got <span className="font-mono">{show(c.actual)}</span>
+                {c.detail ? ` · ${c.detail}` : ""}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

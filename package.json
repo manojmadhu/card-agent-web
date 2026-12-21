@@ -14,6 +14,7 @@
     "e2e:two-sided": "node e2e/two-sided.e2e.mjs",
     "e2e:responsive": "node e2e/responsive.e2e.mjs",
     "e2e:field-layout": "node e2e/field-layout.e2e.mjs",
+    "e2e:custom-rules": "node e2e/custom-rules.e2e.mjs",
     "seed": "python3 scripts/seed_demo.py"
   },
   "dependencies": {

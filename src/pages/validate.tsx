@@ -22,7 +22,11 @@ import { SideBadge } from "@/components/photos"
 import { newRequestId, stageLabel, useValidationStream } from "@/lib/use-validation-stream"
 import { pairFiles, type CardGroup } from "@/lib/pairing"
 import { api, photoCount, type CardPhotos } from "@/api/endpoints"
-import type { PhotoInfo, Side, ValidationResult } from "@/api/types"
+import { DEFAULT_PARAMS, type Expectations, type PhotoInfo, type Side, type ValidationResult } from "@/api/types"
+import { useCards, useCustomRules } from "@/api/queries"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useConnection } from "@/auth/connection"
 import { ms, reasonLabel } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -150,6 +154,7 @@ function SingleValidate() {
   const [slots, setSlots] = React.useState<Partial<Record<SlotKey, Slot>>>({})
   const [requestId, setRequestId] = React.useState(newRequestId)
   const [store, setStore] = React.useState(true)
+  const [expect, setExpect] = React.useState<{ card_type: string; variant: string; fields: string }>({ card_type: "", variant: "", fields: "" })
   const [selected, setSelected] = React.useState<string | null>(null)
   const [pinned, setPinned] = React.useState(false)
   const [askSide, setAskSide] = React.useState<Side | null>(null)
@@ -234,11 +239,32 @@ function SingleValidate() {
   const photos = toPhotos(mode, slots)
   const n = photoCount(photos)
 
+  // custom rules: the expectation parameters go under the names the admin configured (defaults otherwise)
+  const { isAdmin } = useConnection()
+  const rulesCfg = useCustomRules(isAdmin)
+  const paramNames = rulesCfg.data?.config.params ?? DEFAULT_PARAMS
+  const cardsList = useCards()
+  const expectedProgramme = cardsList.data?.items.find((c) => c.family === expect.card_type)
+  const expectCount = [expect.card_type, expect.variant, expect.fields.trim()].filter(Boolean).length
+
   const run = () => {
     if (!n) return toast.error("Choose a card photo first")
     setPinned(false)
     setAskSide(null)
-    s.start(photos, { requestId: requestId.trim() || undefined, store })
+    const values: Expectations = {}
+    if (expect.card_type) values.card_type = expect.card_type
+    if (expect.variant) values.variant = expect.variant
+    if (expect.fields.trim()) {
+      try {
+        const f = JSON.parse(expect.fields)
+        if (!f || typeof f !== "object" || Array.isArray(f)) throw new Error()
+        values.fields = f
+      } catch {
+        return toast.error('Expected field values: a JSON object, e.g. {"card_number": "2210457783"}')
+      }
+    }
+    const expected = Object.keys(values).length ? { names: paramNames, values } : undefined
+    s.start(photos, { requestId: requestId.trim() || undefined, store, expected })
   }
 
   /** SIDE_REQUIRED: keep the photo already sent, as the side it was used as, and ask for the missing one. */
@@ -311,6 +337,48 @@ function SingleValidate() {
                 Both photos are validated together as one card: one decision, one run. {mode === "sides" ? "A swapped front/back is detected and corrected." : "Sent as “images”: the agent sorts out the sides."}
               </p>
             )}
+            <Collapsible className="rounded-lg border" defaultOpen={false}>
+              <CollapsibleTrigger className="hover:bg-accent/50 flex w-full items-center justify-between rounded-lg p-3 text-left text-sm" data-testid="expect-toggle">
+                <span>
+                  Expected card <span className="text-muted-foreground text-xs">(custom rules, optional)</span>
+                </span>
+                {expectCount > 0 ? <Badge variant="secondary">{expectCount} set</Badge> : <span className="text-muted-foreground text-xs">none</span>}
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-3 border-t p-3">
+                <p className="text-muted-foreground text-xs">
+                  If the card is not what you expect, the result is REJECT (the pipeline's own decision is shown too). Sent as{" "}
+                  <span className="font-mono">{paramNames.card_type}</span>, <span className="font-mono">{paramNames.variant}</span>, <span className="font-mono">{paramNames.fields}</span>.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="expect-type" className="text-xs">Card type</Label>
+                    <Select value={expect.card_type || "_"} onValueChange={(v) => setExpect({ ...expect, card_type: v === "_" ? "" : v, variant: "" })}>
+                      <SelectTrigger id="expect-type" className="w-full" aria-label="expected card type"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="_">Any</SelectItem>
+                        {(cardsList.data?.items ?? []).map((c) => <SelectItem key={c.family} value={c.family}>{c.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="expect-variant" className="text-xs">Variant</Label>
+                    <Select value={expect.variant || "_"} onValueChange={(v) => setExpect({ ...expect, variant: v === "_" ? "" : v })} disabled={!expectedProgramme}>
+                      <SelectTrigger id="expect-variant" className="w-full" aria-label="expected variant"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="_">Any</SelectItem>
+                        {(expectedProgramme?.variants ?? []).map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="expect-fields" className="text-xs">Field values (JSON)</Label>
+                  <Textarea id="expect-fields" rows={2} value={expect.fields} onChange={(e) => setExpect({ ...expect, fields: e.target.value })}
+                            placeholder='{"card_number": "2210457783"}' className="font-mono text-xs" />
+                </div>
+                {expectCount > 0 && <Button variant="ghost" size="sm" onClick={() => setExpect({ card_type: "", variant: "", fields: "" })}>Clear</Button>}
+              </CollapsibleContent>
+            </Collapsible>
             <div className="space-y-1.5">
               <Label htmlFor="rid" className="text-xs">Request id (idempotency key)</Label>
               <div className="flex gap-2">

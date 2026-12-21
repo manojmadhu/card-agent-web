@@ -17,7 +17,13 @@ export function photoCount(p: CardPhotos) {
   return (p.image ? 1 : 0) + (p.front ? 1 : 0) + (p.back ? 1 : 0) + (p.images?.length ?? 0)
 }
 
-function photoForm(p: CardPhotos, requestId?: string) {
+/** Caller expectations for the custom rules, sent under the configured parameter names. */
+export interface ExpectedSend {
+  names: T.CustomRulesParams
+  values: T.Expectations
+}
+
+function photoForm(p: CardPhotos, requestId?: string, expected?: ExpectedSend) {
   const f = new FormData()
   const name = (b: Blob, field: string, i = 0) => (b instanceof File ? b.name : `${field}${i ? i : ""}.jpg`)
   if (p.front) f.append("front", p.front, name(p.front, "front"))
@@ -25,6 +31,12 @@ function photoForm(p: CardPhotos, requestId?: string) {
   if (p.image) f.append("image", p.image, name(p.image, "image"))
   p.images?.forEach((b, i) => f.append("images", b, name(b, "images", i)))
   if (requestId) f.append("request_id", requestId)
+  if (expected) {
+    const { names, values } = expected
+    if (values.card_type?.trim()) f.append(names.card_type, values.card_type.trim())
+    if (values.variant?.trim()) f.append(names.variant, values.variant.trim())
+    if (values.fields && Object.keys(values.fields).length) f.append(names.fields, JSON.stringify(values.fields))
+  }
   return f
 }
 
@@ -38,16 +50,28 @@ export const api = {
     return api.validatePhotos({ image: image instanceof File ? image : new File([image], filename, { type: image.type }) }, opts)
   },
   /** One or two photos of one card (front/back/image/images). */
-  validatePhotos(photos: CardPhotos, opts: { requestId?: string; store?: boolean } = {}) {
-    return request<T.ValidationResult>("/v1/cards/validate", { method: "POST", body: photoForm(photos, opts.requestId), query: { store: opts.store ?? true }, timeoutMs: 120_000 })
+  validatePhotos(photos: CardPhotos, opts: { requestId?: string; store?: boolean; expected?: ExpectedSend } = {}) {
+    return request<T.ValidationResult>("/v1/cards/validate", { method: "POST", body: photoForm(photos, opts.requestId, opts.expected), query: { store: opts.store ?? true }, timeoutMs: 120_000 })
   },
   validateStream(
     photos: CardPhotos,
     onEvent: (event: string, data: unknown) => void,
-    opts: { requestId?: string; store?: boolean; mode?: "delta" | "snapshot"; signal?: AbortSignal } = {}
+    opts: { requestId?: string; store?: boolean; mode?: "delta" | "snapshot"; signal?: AbortSignal; expected?: ExpectedSend } = {}
   ) {
-    return streamRequest("/v1/cards/validate/stream", photoForm(photos, opts.requestId), { store: opts.store ?? true, mode: opts.mode ?? "delta" }, onEvent, opts.signal)
+    return streamRequest("/v1/cards/validate/stream", photoForm(photos, opts.requestId, opts.expected), { store: opts.store ?? true, mode: opts.mode ?? "delta" }, onEvent, opts.signal)
   },
+  // ------------------------------------------------------------ custom rules (admin)
+  customRules: () => request<T.CustomRulesView>("/v1/rules/custom"),
+  putCustomRules: (cfg: T.CustomRulesConfig) => request<T.CustomRulesView>("/v1/rules/custom", { method: "PUT", json: cfg }),
+  patchCustomRules: (patch: Partial<Omit<T.CustomRulesConfig, "params">> & { params?: Partial<T.CustomRulesParams> }) =>
+    request<T.CustomRulesView>("/v1/rules/custom", { method: "PATCH", json: patch }),
+  resetCustomRules: () => request<T.CustomRulesView>("/v1/rules/custom", { method: "DELETE" }),
+  addCustomRule: (rule: T.CustomRule) => request<T.CustomRulesView>("/v1/rules/custom/rules", { method: "POST", json: rule }),
+  putCustomRule: (id: string, rule: T.CustomRule) =>
+    request<T.CustomRulesView>(`/v1/rules/custom/rules/${encodeURIComponent(id)}`, { method: "PUT", json: rule }),
+  deleteCustomRule: (id: string) => request<T.CustomRulesView>(`/v1/rules/custom/rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  testCustomRules: (body: { run_id?: string; result?: T.ValidationResult; expected?: T.Expectations; config?: T.CustomRulesConfig }) =>
+    request<T.CustomRulesTest>("/v1/rules/custom/test", { method: "POST", json: body }),
   pipelineSteps: () => request<{ steps: T.PipelineStep[] }>("/v1/pipeline/steps"),
 
   // ------------------------------------------------------------ 2. cards & references

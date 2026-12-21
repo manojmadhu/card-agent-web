@@ -319,3 +319,17 @@ The container is `nginx-unprivileged` on port 8080 with health check `/console-h
 
 ![Detected boxes](screenshots/field-layout/02-detected.png)
 
+## 13. Custom rules (API `feature/ai-field-layout`, docs/CUSTOM_RULES.md there)
+
+**What.** Checks on the finished pipeline result, applied by the API after `agent.process` and before the run is stored and returned. Caller expectations (expected card type, variant, field values; parameter names configurable) and admin rules (field required / equals / one of / pattern, minimum confidence, days to expiry). A failed rule makes the result REJECT or REVIEW (per rule), its reason first in `reasons`; rules never loosen a decision. The pipeline's own decision is in `custom_rules.pipeline`. Stored in Qdrant; `/v1/rules/custom` (admin).
+
+**Console.**
+- `src/pages/custom-rules.tsx` (Quality → Custom rules, admin): on/off switch; parameter names with validation (reserved names, distinct) and a copyable example request; rules table (switch, edit, delete) and rule dialog (type, name/id, programmes, field with suggestions from the programmes' fields, type settings, outcome, reason, message); *Back to defaults*; *Test on a run* (`POST /v1/rules/custom/test`).
+- Validate: collapsible **Expected card** section (card type and variant from the programme list, field values as JSON). Sent with the photos under the configured names (`photoForm(…, expected)`); reader / API-key sessions, which cannot read the config, use the default names.
+- `result-view.tsx`: `CustomRulesPanel` (pipeline decision, expectations, each check) in the Result tab, run detail and the test card; the decision headline notes "Changed by custom rules · pipeline decided …".
+- Types: `CustomRulesInfo`, `CustomRuleCheck`, `CustomRule`, `CustomRulesConfig`, `CustomRulesView`, `CustomRulesTest`, `Expectations`, `DEFAULT_PARAMS`; `ValidationResult.custom_rules` (optional: older servers keep working).
+
+**Verification.** `npm run e2e:custom-rules` (10 steps against a live API and Chrome): defaults listed; no expectation = unchanged decision; wrong expected card type = REJECT with the pipeline's ACCEPT shown; right one = ACCEPT; renamed parameters (reserved name refused) are used by the Validate page; a rule added in the dialog sends a card to REVIEW; *Test on a run*; switch off, delete, back to defaults. The two-sided (19), field-layout (11) and console (23) suites pass unchanged.
+
+![Changed by custom rules](screenshots/custom-rules/02-rejected.png)
+

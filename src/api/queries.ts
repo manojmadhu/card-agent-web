@@ -17,6 +17,7 @@ export const qk = {
   stats: (q: object) => ["stats", q] as const,
   settings: ["settings"] as const,
   ai: ["ai", "config"] as const,
+  customRules: ["rules", "custom"] as const,
   access: ["access"] as const,
   sets: ["evaluation-sets"] as const,
   set: (id: string) => ["evaluation-sets", id] as const,
@@ -25,6 +26,7 @@ export const qk = {
   metrics: ["metrics"] as const,
 }
 
+export const useCustomRules = (enabled = true) => useQuery({ queryKey: qk.customRules, queryFn: api.customRules, enabled, retry: 0 })
 export const useAiConfig = (enabled = true) => useQuery({ queryKey: qk.ai, queryFn: api.aiConfig, enabled, retry: 0 })
 export const useAccess = (enabled = true) => useQuery({ queryKey: qk.access, queryFn: api.access, enabled, retry: 0 })
 
