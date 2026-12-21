@@ -85,6 +85,40 @@ await step("processing animation plays while validating and clears with the resu
   await page.getByLabel("remove Card photo").click()
 })
 
+await step("while scanning, the back photo stays visible until its straightened image arrives", async () => {
+  // hold the stream so the in-between state (front straightened, back not yet) can be seen
+  const slow = async (route) => { await new Promise((r) => setTimeout(r, 1200)); await route.continue() }
+  await page.route("**/v1/cards/validate/stream**", slow)
+  await mode("Front and back")
+  await page.getByLabel("Front photo").setInputFiles(photo("gamma_gold_front.jpg"))
+  await page.getByLabel("Back photo").setInputFiles(photo("gamma_gold_back.jpg"))
+  await page.getByRole("button", { name: /^Validate( both photos)?$/ }).click()
+  const seen = new Set()
+  for (let i = 0; i < 40; i++) {
+    const t = await body()
+    if (/Straightened photos/.test(t) && /No card yet/.test(t)) throw new Error("a photo shows an empty box while scanning")
+    if (await page.getByTestId("photo-1-original").count()) seen.add("back shown as sent")
+    if (/Card accepted automatically|A person must decide|Card rejected/.test(t)) break
+    await page.waitForTimeout(150)
+  }
+  await waitRe(/Card accepted automatically|A person must decide|Card rejected/)
+  await page.unroute("**/v1/cards/validate/stream**", slow)
+  if (!seen.size) throw new Error("the back was never shown as sent while the front was straightened")
+  await page.getByLabel("remove Front").click()
+  await page.getByLabel("remove Back").click()
+})
+
+await step("two files chosen on the Front slot fill front and back (none is dropped)", async () => {
+  await mode("Front and back")
+  await page.getByLabel("Front photo").setInputFiles([photo("gamma_gold_front.jpg"), photo("gamma_gold_back.jpg")])
+  await page.waitForTimeout(300)
+  if (!(await page.getByLabel("remove Back").count())) throw new Error("the second file did not go to the Back slot")
+  await validateAndWait()
+  await waitText("Card accepted automatically")
+  await page.getByLabel("remove Front").click()
+  await page.getByLabel("remove Back").click()
+})
+
 await step("front and back → ACCEPT, both straightened photos, fields by side", async () => {
   await mode("Front and back")
   await page.getByLabel("Front photo").setInputFiles(photo("gamma_gold_front.jpg"))

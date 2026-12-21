@@ -22,7 +22,7 @@ import { SideBadge } from "@/components/photos"
 import { newRequestId, stageLabel, useValidationStream } from "@/lib/use-validation-stream"
 import { pairFiles, type CardGroup } from "@/lib/pairing"
 import { api, photoCount, type CardPhotos } from "@/api/endpoints"
-import type { Side, ValidationResult } from "@/api/types"
+import type { PhotoInfo, Side, ValidationResult } from "@/api/types"
 import { useConnection } from "@/auth/connection"
 import { ms, reasonLabel } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -76,13 +76,26 @@ interface Slot {
   url: string
 }
 
+/** Slots in the order their photos are sent (photoForm: front, back, image, images) = the API's photo numbers. */
+const SEND_ORDER: Record<Mode, SlotKey[]> = { one: ["image"], sides: ["front", "back"], detect: ["photo1", "photo2"] }
+
+/** Why a photo has no straightened image after the result. */
+function notStraightened(info?: PhotoInfo) {
+  switch (info?.status) {
+    case "retake": return `The photo as sent: it failed the quality check${info.quality?.issues?.length ? ` (${info.quality.issues.join(", ")})` : ""}, so it was not used.`
+    case "invalid": return "The photo as sent: it could not be read as an image."
+    case "not_used": return "The photo as sent: not used (the agent could not match it to a side of this card)."
+    default: return "The photo as sent: no straightened image was returned for it."
+  }
+}
+
 function toPhotos(mode: Mode, slots: Partial<Record<SlotKey, Slot>>): CardPhotos {
   if (mode === "one") return { image: slots.image?.file }
   if (mode === "sides") return { front: slots.front?.file, back: slots.back?.file }
   return { images: [slots.photo1?.file, slots.photo2?.file].filter(Boolean) as File[] }
 }
 
-function PhotoSlot({ label, hint, slot, onPick, onClear, highlight, side }: { label: string; hint: string; slot?: Slot; onPick: (f?: File | null) => void; onClear: () => void; highlight?: boolean; side?: Side }) {
+function PhotoSlot({ label, hint, slot, onPick, onClear, highlight, side, multiple }: { label: string; hint: string; slot?: Slot; onPick: (files: File[]) => void; onClear: () => void; highlight?: boolean; side?: Side; multiple?: boolean }) {
   const [drag, setDrag] = React.useState(false)
   return (
     <div className="min-w-0 space-y-1">
@@ -103,7 +116,7 @@ function PhotoSlot({ label, hint, slot, onPick, onClear, highlight, side }: { la
         onDrop={(e) => {
           e.preventDefault()
           setDrag(false)
-          onPick(e.dataTransfer.files[0])
+          onPick([...e.dataTransfer.files])
         }}
         className={cn(
           "hover:bg-accent/50 flex aspect-[1012/638] cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed p-2 text-center transition-colors",
@@ -119,7 +132,10 @@ function PhotoSlot({ label, hint, slot, onPick, onClear, highlight, side }: { la
             <span className="text-muted-foreground text-[11px] leading-tight">{hint}</span>
           </>
         )}
-        <input type="file" accept={ACCEPT} className="hidden" aria-label={`${label} photo`} onChange={(e) => onPick(e.target.files?.[0])} />
+        <input type="file" accept={ACCEPT} className="hidden" aria-label={`${label} photo`} multiple={multiple} onChange={(e) => {
+            onPick([...(e.target.files ?? [])])
+            e.target.value = "" // so picking the same file again (after removing it) is not ignored
+          }} />
       </label>
       {slot && <div className="text-muted-foreground truncate text-[10px]">{slot.file.name} · {(slot.file.size / 1024).toFixed(0)} KB</div>}
     </div>
@@ -152,6 +168,16 @@ function SingleValidate() {
     })
     s.reset()
     setRequestId(newRequestId())
+  }
+  /** Files dropped or chosen on one slot: the first goes there, a second into the other empty slot of this mode. */
+  const pickInto = (key: SlotKey, files: File[]) => {
+    if (!files.length) return
+    setSlot(key, files[0])
+    if (files.length === 1) return
+    const others = SLOTS[modeRef.current].filter((sl) => sl.key !== key && !slotsRef.current[sl.key])
+    files.slice(1, 1 + others.length).forEach((f, i) => setSlot(others[i].key, f))
+    const left = files.length - 1 - others.length
+    if (left > 0) toast.warning(`${left} more photo${left > 1 ? "s" : ""} not added: a card takes at most ${SLOTS[modeRef.current].length}.`)
   }
   const clearSlot = (key: SlotKey) =>
     setSlots((o) => {
@@ -236,13 +262,19 @@ function SingleValidate() {
   const missing = r?.missing_sides ?? []
 
   // straightened photos: 2.1 sends one per photo; 2.0 sends one image
+  // the photos as sent, in the API's photo order (front, back, image, images): photo i of the stream is sent[i]
+  const sent = SEND_ORDER[mode].map((k) => slots[k]).filter(Boolean) as Slot[]
+  // one entry per photo sent: a photo without a straightened image yet (still processing, or never straightened
+  // because it failed the quality gate or no card edge was found) shows the photo as picked, never an empty box
   const straightened = s.photos.length
-    ? s.photos.map((p) => {
-        const side = p.side ?? r?.photos?.find((x) => x.photo === p.photo)?.side ?? null
-        const rows = fieldsDetail?.fields?.filter((f) => (f.side ?? "front") === (side ?? "front") && (fieldsDetail.photos?.find((x) => x.photo === p.photo)?.fields.includes(f.name) ?? !f.side))
-        return { key: p.photo, label: p.label, side, url: p.normalisedUrl, rois: rows }
+    ? Array.from({ length: Math.max(sent.length, ...s.photos.map((x) => x.photo + 1)) }, (_, i) => {
+        const p = s.photos.find((x) => x.photo === i)
+        const info = r?.photos?.find((x) => x.photo === i)
+        const side = p?.side ?? info?.side ?? null
+        const rows = fieldsDetail?.fields?.filter((f) => (f.side ?? "front") === (side ?? "front") && (fieldsDetail.photos?.find((x) => x.photo === i)?.fields.includes(f.name) ?? !f.side))
+        return { key: i, label: p?.label ?? "", side, url: p?.normalisedUrl ?? null, original: sent[i]?.url ?? null, info, rois: rows }
       })
-    : [{ key: 0, label: "", side: null as Side | null, url: s.normalisedUrl ?? null, rois: s.normalisedUrl ? fieldsDetail?.fields : undefined }]
+    : [{ key: 0, label: "", side: null as Side | null, url: s.normalisedUrl ?? null, original: sent[0]?.url ?? null, info: r?.photos?.[0], rois: s.normalisedUrl ? fieldsDetail?.fields : undefined }]
   const inputs = (Object.entries(slots) as [SlotKey, Slot][]).filter(([, v]) => v)
 
   return (
@@ -267,7 +299,8 @@ function SingleValidate() {
                   hint={sl.hint}
                   side={sl.key === "front" || sl.key === "back" ? sl.key : undefined}
                   slot={slots[sl.key]}
-                  onPick={(f) => setSlot(sl.key, f)}
+                  multiple={SLOTS[mode].length > 1}
+                  onPick={(files) => pickInto(sl.key, files)}
                   onClear={() => clearSlot(sl.key)}
                   highlight={askSide === sl.key}
                 />
@@ -322,7 +355,12 @@ function SingleValidate() {
                         )}
                       </div>
                     )}
-                    <CardOverlay src={p.url} rois={p.rois?.map((f) => ({ name: f.name, roi: f.box ?? f.roi, ok: f.ok }))} scanning={s.running} stage={stage} />
+                    <CardOverlay src={p.url ?? p.original} rois={p.url ? p.rois?.map((f) => ({ name: f.name, roi: f.box ?? f.roi, ok: f.ok })) : undefined} scanning={s.running} stage={stage} />
+                    {!p.url && p.original && (
+                      <div className={cn("text-[11px]", !s.running && p.info && p.info.status !== "used" ? "text-review" : "text-muted-foreground")} data-testid={`photo-${p.key}-original`}>
+                        {s.running ? "The photo as sent; straightening…" : notStraightened(p.info)}
+                      </div>
+                    )}
                   </div>
                 ))
               : inputs.length
