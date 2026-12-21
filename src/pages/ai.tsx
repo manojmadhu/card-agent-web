@@ -1,7 +1,8 @@
-// Admin: AI classification (switchable, connection + how its answer is used) and API keys for validation.
+// Admin: AI classification (switchable, connection + how its answer is used), AI field extraction (switchable,
+// same connection) and API keys for validation.
 // Server: /v1/ai/config, /v1/ai/test, /v1/access (docs/API.md §9, docs/AI_CLASSIFICATION.md).
 import * as React from "react"
-import { Bot, CheckCircle2, KeyRound, Loader2, Plug, Plus, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react"
+import { Bot, CheckCircle2, KeyRound, ScanText, Loader2, Plug, Plus, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,13 +16,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AdminRequired, ConfirmDialog, CopyButton, ErrorState, LoadingRows, PageHeader } from "@/components/common"
-import { qk, useAccess, useAiConfig } from "@/api/queries"
+import { qk, useAccess, useAiConfig, useSettings } from "@/api/queries"
 import { api } from "@/api/endpoints"
 import type { AccessView, AiConfig, AiConfigPatch, AiConfigView, AiTestResult, ApiKeyCreated } from "@/api/types"
 import { useConnection } from "@/auth/connection"
 import { relTime } from "@/lib/format"
 
-type Form = Omit<AiConfig, "enabled" | "api_key_set" | "api_key_hint" | "ready">
+type Form = Pick<AiConfig, "provider" | "endpoint" | "model" | "mode" | "weight" | "min_confidence" | "min_evidence" |
+  "max_candidates" | "review_ai_decisions" | "send_ocr_text" | "timeout_s">
 const FORM_KEYS: (keyof Form)[] = ["provider", "endpoint", "model", "mode", "weight", "min_confidence", "min_evidence",
   "max_candidates", "review_ai_decisions", "send_ocr_text", "timeout_s"]
 
@@ -36,9 +38,10 @@ export default function AiPage() {
     <div className="space-y-6">
       <PageHeader
         title="AI & API keys"
-        description="Optional AI classification from a self-hosted model, and the API keys clients need for validation. Changes apply on every server within 5 seconds, without a restart."
+        description="Optional AI classification and AI field extraction from a self-hosted model, and the API keys clients need for validation. Changes apply on every server within 5 seconds, without a restart."
       />
       <AiCard />
+      <AiFieldsCard />
       <KeysCard />
     </div>
   )
@@ -220,13 +223,13 @@ function AiForm({ view }: { view: AiConfigView }) {
           </Button>
         </div>
       </CardFooter>
-      <ConfirmDialog open={reset} onOpenChange={setReset} destructive title="Reset AI classification?"
-        description="Switches AI classification off and removes the endpoint, model and secret key."
+      <ConfirmDialog open={reset} onOpenChange={setReset} destructive title="Reset the AI settings?"
+        description="Switches AI classification and AI field extraction off and removes the endpoint, model and secret key."
         confirmLabel="Reset"
         onConfirm={async () => {
           apply(await api.resetAiConfig())
           setTest(null)
-          toast.success("AI classification reset")
+          toast.success("AI settings reset")
         }} />
     </Card>
   )
@@ -258,6 +261,131 @@ function Num({ label, k, form, set, min, max, step, help }: {
 function Toggle({ label, k, form, set, help }: {
   label: string; k: "review_ai_decisions" | "send_ocr_text"; form: Form
   set: <K extends keyof Form>(k: K, v: Form[K]) => void; help: string
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+      <div className="space-y-1">
+        <Label htmlFor={`ai-${k}`}>{label}</Label>
+        <p className="text-muted-foreground text-xs">{help}</p>
+      </div>
+      <Switch id={`ai-${k}`} checked={form[k]} onCheckedChange={(v) => set(k, v)} />
+    </div>
+  )
+}
+
+// ======================================================================= AI field extraction
+type FieldsForm = Pick<AiConfig, "fields_threshold" | "fields_min_confidence" | "fields_require_in_text" | "fields_review">
+const FIELDS_KEYS: (keyof FieldsForm)[] = ["fields_threshold", "fields_min_confidence", "fields_require_in_text", "fields_review"]
+const pickFields = (c: AiConfig): FieldsForm => Object.fromEntries(FIELDS_KEYS.map((k) => [k, c[k]])) as FieldsForm
+
+function AiFieldsCard() {
+  const q = useAiConfig()
+  if (q.isLoading || q.error || !q.data) return null                 // the classification card shows the state
+  return <AiFieldsForm key={q.data.updated_at ?? "defaults"} view={q.data} />
+}
+
+function AiFieldsForm({ view }: { view: AiConfigView }) {
+  const qc = useQueryClient()
+  const saved = view.config
+  const settings = useSettings()
+  const decisionThreshold: number | undefined = settings.data?.effective?.scoring?.field_min_confidence
+  const [form, setForm] = React.useState<FieldsForm>(() => pickFields(saved))
+  const [busy, setBusy] = React.useState<"save" | "toggle" | null>(null)
+  const configured = !!(saved.endpoint && saved.model)
+  const patch: AiConfigPatch = Object.fromEntries(FIELDS_KEYS.filter((k) => form[k] !== saved[k]).map((k) => [k, form[k]]))
+  const dirty = Object.keys(patch).length > 0
+  const set = <K extends keyof FieldsForm>(k: K, v: FieldsForm[K]) => setForm({ ...form, [k]: v })
+  const own = form.fields_threshold !== null
+  const threshold = form.fields_threshold ?? decisionThreshold
+
+  const run = async (what: "save" | "toggle", body: AiConfigPatch, ok: string) => {
+    setBusy(what)
+    try {
+      const v = await api.patchAiConfig(body)
+      qc.setQueryData(qk.ai, v)
+      if (what === "save") setForm(pickFields(v.config))
+      toast.success(ok)
+    } catch (e) {
+      toast.error(errText(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const status = !saved.fields_enabled ? (
+    <Badge variant="outline">Off</Badge>
+  ) : view.circuit_open ? (
+    <Badge variant="destructive">On · endpoint failing (paused)</Badge>
+  ) : view.fields_active ? (
+    <Badge className="bg-emerald-600 text-white">On</Badge>
+  ) : (
+    <Badge variant="destructive">On · not active</Badge>
+  )
+
+  return (
+    <Card data-testid="ai-fields-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><ScanText className="size-5" /> AI field extraction {status}</CardTitle>
+        <CardDescription>
+          When a field was not read, has the wrong format or its confidence is below the threshold, the full-card OCR text and the programme's field definitions go to the connected model, which reads those fields. Every answer is checked against the field's format before it is used. Off = no call and exactly the same results.
+        </CardDescription>
+        <CardAction className="flex items-center gap-2">
+          <Label htmlFor="ai-fields-enabled" className="text-sm">Enabled</Label>
+          <Switch id="ai-fields-enabled" checked={saved.fields_enabled} disabled={busy !== null || (!saved.fields_enabled && !configured)}
+                  aria-label="AI field extraction enabled"
+                  onCheckedChange={(on) => run("toggle", { fields_enabled: on }, on ? "AI field extraction switched on" : "AI field extraction switched off")} />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {configured ? (
+          <p className="text-muted-foreground text-xs" data-testid="ai-fields-connection">
+            Uses the connection above: <span className="text-foreground font-mono">{saved.model}</span> at <span className="text-foreground font-mono">{saved.endpoint}</span>{saved.enabled ? "" : " (AI classification can stay off)"}. Only text is sent, no photo.
+          </p>
+        ) : (
+          <Alert>
+            <Plug className="size-4" />
+            <AlertTitle>Not connected yet</AlertTitle>
+            <AlertDescription>Set the endpoint and model in AI classification above and save. Then switch AI field extraction on.</AlertDescription>
+          </Alert>
+        )}
+        <section className="grid gap-4 md:grid-cols-2">
+          <Field label="Threshold" help={own ? "Fields below this confidence are read by the AI." : `Uses the decision setting "field OCR confidence" (${decisionThreshold ?? "…"}): the threshold behind LOW_CONFIDENCE.`}>
+            <div className="flex gap-2">
+              <Select value={own ? "own" : "decision"} onValueChange={(v) => set("fields_threshold", v === "own" ? (decisionThreshold ?? 0.55) : null)}>
+                <SelectTrigger id="ai-fields-threshold-mode" className="w-48" aria-label="threshold source"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="decision">Decision setting</SelectItem>
+                  <SelectItem value="own">Own threshold</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input id="ai-fields-threshold" type="number" inputMode="decimal" min={0} max={1} step={0.05} disabled={!own}
+                     value={threshold === undefined ? "" : String(threshold)} aria-label="threshold"
+                     onChange={(e) => e.target.value !== "" && set("fields_threshold", Number(e.target.value))} className="font-mono" />
+            </div>
+          </Field>
+          <Field label="Minimum AI confidence" help="AI answers below this are not used.">
+            <Input id="ai-fields-min-confidence" type="number" inputMode="decimal" min={0} max={1} step={0.05} value={String(form.fields_min_confidence)}
+                   onChange={(e) => e.target.value !== "" && set("fields_min_confidence", Number(e.target.value))} className="font-mono" />
+          </Field>
+          <FieldsToggle label="Value must be in the OCR text" k="fields_require_in_text" form={form} set={set}
+                        help="The model may pick and clean text the OCR read, never invent a value. Recommended." />
+          <FieldsToggle label="Send AI-read fields to review" k="fields_review" form={form} set={set}
+                        help="A field filled or replaced by the AI adds reason AI_FIELDS (status REVIEW)." />
+        </section>
+      </CardContent>
+      <CardFooter className="flex justify-end gap-2">
+        {dirty && <Button variant="ghost" onClick={() => setForm(pickFields(saved))} disabled={busy !== null}>Discard</Button>}
+        <Button onClick={() => run("save", patch, "AI field extraction saved")} disabled={busy !== null || !dirty}>
+          {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
+        </Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function FieldsToggle({ label, k, form, set, help }: {
+  label: string; k: "fields_require_in_text" | "fields_review"; form: FieldsForm
+  set: <K extends keyof FieldsForm>(k: K, v: FieldsForm[K]) => void; help: string
 }) {
   return (
     <div className="flex items-start justify-between gap-4 rounded-md border p-3">

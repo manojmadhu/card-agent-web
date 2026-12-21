@@ -53,7 +53,9 @@ export function FieldsTable({ r }: { r: ValidationResult }) {
   const missing = new Set(r.missing_sides ?? [])
   const twoSided = entries.some(([, f]) => f.side === "back")
   if (!entries.length) return <p className="text-muted-foreground text-sm">No fields extracted.</p>
+  const ai = r.ai_fields
   return (
+    <div className="space-y-2">
     <Table>
       <TableHeader>
         <TableRow>
@@ -90,6 +92,27 @@ export function FieldsTable({ r }: { r: ValidationResult }) {
         ))}
       </TableBody>
     </Table>
+    {ai && <AiFieldsNote ai={ai} />}
+    </div>
+  )
+}
+
+function AiFieldsNote({ ai }: { ai: NonNullable<ValidationResult["ai_fields"]> }) {
+  const used = [...ai.filled, ...ai.replaced]
+  const rejected = Object.entries(ai.rejected ?? {})
+  return (
+    <div className="text-muted-foreground space-y-0.5 rounded-md border px-3 py-2 text-xs" data-testid="ai-fields-note">
+      <div>
+        <span className="text-foreground font-medium">AI field extraction</span> ({ai.model}, threshold {ai.threshold.toFixed(2)}):{" "}
+        {!ai.called
+          ? ai.status === "no_text" ? "no OCR text to read from" : ai.status === "circuit_open" ? "endpoint failing, paused — OCR readings kept" : "not needed — every field was read well enough"
+          : ai.status !== "ok"
+            ? `${ai.status.replace(/_/g, " ")}${ai.error ? `: ${ai.error}` : ""} — OCR readings kept`
+            : `asked ${ai.asked.join(", ")}${used.length ? ` · read ${used.join(", ")}` : ai.confirmed.length ? "" : " · nothing usable"}${ai.confirmed.length ? ` · confirmed ${ai.confirmed.join(", ")}` : ""}`}
+        {ai.called ? ` · ${ms(ai.ms)}` : ""}
+      </div>
+      {rejected.length > 0 && <div>Not used: {rejected.map(([k, why]) => `${k} (${why})`).join(", ")}</div>}
+    </div>
   )
 }
 

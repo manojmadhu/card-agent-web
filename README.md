@@ -90,9 +90,14 @@ python3 scripts/seed_demo.py --enterprise ../card-agent-enterprise --token dev-a
 **Admin → AI & API keys** (`#/ai`) manages two things on the server:
 
 - **AI classification.** Switch it on or off. Set the self-hosted model's endpoint, model name and secret key; the key is write-only and only its last 4 characters are shown. Set the mode (tie-break or weighted signal) and thresholds. **Test connection** checks the form as typed, before saving. Validation results show what the AI did, under *Programme candidates*.
+- **AI field extraction** (API branch `feature/ai-field-layout`). Its own switch, on the same connection (AI classification can stay off). When a field was not read, has the wrong format or is below the threshold, the full-card OCR text and the programme's field definitions go to the model, which reads those fields; each answer is checked against the field's format, a minimum confidence and (by default) must appear in the OCR text. Threshold: the decision setting "field OCR confidence" or an own value; option to send AI-read fields to review (`AI_FIELDS`). Results show *AI from OCR text* as the field source and a note under *Extracted fields* (asked, read, confirmed, not used and why).
 - **API keys for validation.** Create a key (shown once), revoke it, and switch "Require a key" on or off.
 
 An operator without the admin token can enter an API key in the sign-in dialog (*API key, validation only*). It is sent as `X-API-Key`. Server side: card-agent-enterprise `docs/AI_CLASSIFICATION.md` and `docs/API.md` §9.
+
+| | |
+|---|---|
+| ![AI field extraction settings](docs/screenshots/ai-fields/01-settings.png) | ![AI field extraction in a result](docs/screenshots/ai-fields/02-result.png) |
 
 ## Production deployment
 
@@ -122,6 +127,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e   
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:two-sided   # 16 two-sided steps (2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delta npm run e2e:field-layout   # 11 steps: detect, drag, save, validate (field-layout server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 14 steps: rules by programme, parameters, rule dialog, copy, Validate inputs, test on a run
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 9 steps: AI field extraction on/off, threshold, result note (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
 ```
 
 ## Project layout

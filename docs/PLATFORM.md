@@ -335,3 +335,15 @@ The container is `nginx-unprivileged` on port 8080 with health check `/console-h
 
 ![Copy rules](screenshots/custom-rules/05-copy.png)
 
+## 14. AI field extraction (API `feature/ai-field-layout`, docs/AI_CLASSIFICATION.md there)
+
+**What.** A fallback after stage 6: fields of photographed sides that were not read, have the wrong format, or have a confidence below the threshold are sent in one text-only request to the connected AI model, with the full-card OCR text of every used photo and the field definitions. Answers are used only when they match the field's regex, reach `fields_min_confidence` and (default) appear in the OCR text; a valid OCR reading is replaced only by a different, more confident answer, or confirmed by the same value. Settings in `/v1/ai/config`: `fields_enabled`, `fields_threshold` (null = `scoring.field_min_confidence`), `fields_min_confidence`, `fields_require_in_text`, `fields_review` (`AI_FIELDS` → REVIEW). Result: `ai_fields` (asked, filled, replaced, confirmed, rejected with reasons), `fields.*.source = "ai"`.
+
+**Console.**
+- `src/pages/ai.tsx`: **AI field extraction** card under AI classification: own switch (needs the saved connection), threshold from the decision setting or an own value, minimum AI confidence, *Value must be in the OCR text*, *Send AI-read fields to review*, Save / Discard. *Reset to defaults* resets both AI features.
+- `result-view.tsx`: `AiFieldsNote` under *Extracted fields* (model, threshold, asked, read, confirmed, not used and why, time); `lib/layout.ts` labels the source *AI from OCR text*; `lib/format.ts` labels `AI_FIELDS`.
+- Types: `AiFieldsInfo`, `AiConfig.fields_*`, `AiConfigView.fields_active`, `ValidationResult.ai_fields`, `FieldSource` + `"ai"` (all optional: older servers keep working).
+
+**Verification.** `npm run e2e:ai-fields` (9 steps, live API + Chrome + a fake OpenAI-compatible server on 127.0.0.1 that answers from the OCR text in the prompt): off and not switchable without a connection; connection saved with AI classification off, field extraction switched on; own threshold and minimum confidence saved and shown after reload; a validation with threshold 1 asks every field and the result note shows what was read, confirmed and not used; review option saved; switched off = no AI call and no note; reset; no page errors. The custom-rules (14), two-sided (19), field-layout (11) and console (23) suites pass unchanged.
+
+![AI field extraction](screenshots/ai-fields/01-settings.png)

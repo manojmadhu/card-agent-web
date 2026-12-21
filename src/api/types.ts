@@ -33,7 +33,7 @@ export interface FieldResult {
   layout?: "reference" | "card" | null
 }
 
-export type FieldSource = "ocr_layout" | "ocr_roi" | "ocr_label" | "ocr_fulltext" | "vlm" | "none"
+export type FieldSource = "ocr_layout" | "ocr_roi" | "ocr_label" | "ocr_fulltext" | "vlm" | "ai" | "none" // ai: AI field extraction
 
 export interface RuleResult {
   rule: string
@@ -95,6 +95,7 @@ export interface ValidationResult {
   photos?: PhotoInfo[] // 2.1
   missing_sides?: Side[] // 2.1: required sides without a usable photo
   ai?: AiInfo | null // 2.2: null / absent while AI classification is off
+  ai_fields?: AiFieldsInfo | null // null / absent while AI field extraction is off
   custom_rules?: CustomRulesInfo | null // checked after the pipeline (docs/CUSTOM_RULES.md); null = none applied
 }
 
@@ -116,6 +117,21 @@ export interface AiInfo {
   error?: string | null
 }
 
+/** What AI field extraction did for one request (null / absent while it is off). */
+export interface AiFieldsInfo {
+  model: string
+  threshold: number
+  called: boolean
+  status: "not_needed" | "no_text" | "ok" | "error" | "circuit_open" | string
+  asked: string[]
+  filled: string[]
+  replaced: string[]
+  confirmed: string[]
+  rejected: Record<string, string>
+  ms: number
+  error?: string | null
+}
+
 export interface AiConfig {
   enabled: boolean
   provider: AiProvider
@@ -129,17 +145,25 @@ export interface AiConfig {
   review_ai_decisions: boolean
   send_ocr_text: boolean
   timeout_s: number
+  // AI field extraction (same connection, own switch)
+  fields_enabled: boolean
+  fields_threshold: number | null // null = the decision setting scoring.field_min_confidence
+  fields_min_confidence: number
+  fields_require_in_text: boolean
+  fields_review: boolean
   api_key_set: boolean
   api_key_hint: string | null
   ready: boolean
+  fields_ready: boolean
 }
 
 /** PATCH body: any subset; api_key "" clears the key, leaving it out keeps it. */
-export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready">> & { api_key?: string }
+export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready" | "fields_ready">> & { api_key?: string }
 
 export interface AiConfigView {
   config: AiConfig
   active: boolean
+  fields_active?: boolean // AI field extraction is working on this server (older servers: absent)
   circuit_open: boolean
   updated_at: string | null
   allow_public_endpoints: boolean

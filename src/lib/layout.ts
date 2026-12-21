@@ -58,6 +58,7 @@ export function sourceLabel(source?: string | null) {
     case "ocr_label": return "next to label"
     case "ocr_fulltext": return "anywhere on card"
     case "vlm": return "vision model"
+    case "ai": return "AI from OCR text"
     case "none": return "—"
     default: return source ?? "—"
   }
