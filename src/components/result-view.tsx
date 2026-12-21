@@ -9,6 +9,7 @@ import { DecisionBadge, Kv, ScoreBar, StepIcon } from "@/components/common"
 import { RulesList } from "@/components/pipeline"
 import { maskValue, ms, reasonLabel } from "@/lib/format"
 import { useConnection } from "@/auth/connection"
+import { useCards } from "@/api/queries"
 import { cn } from "@/lib/utils"
 import { PhotosPanel, SideBadge } from "@/components/photos"
 import { sourceLabel } from "@/lib/layout"
@@ -226,31 +227,47 @@ const show = (v: unknown) => (v == null ? "—" : Array.isArray(v) ? v.join(", "
 
 /** Custom rules checked after the pipeline: final vs pipeline decision, and every check. */
 export function CustomRulesPanel({ info }: { info: CustomRulesInfo }) {
-  const exp = info.expected ?? {}
+  const cards = useCards()
+  const names = Object.fromEntries((cards.data?.items ?? []).map((c) => [c.family, c.name]))
+  const label = (id: string) => names[id] ?? id
+  const exp = Object.entries(info.expected ?? {})
+  const shared = info.results.filter((c) => c.scope === "all").length
+  const own = info.results.length - shared
+  const p = info.programme
   return (
     <div className="space-y-3 text-sm" data-testid="custom-rules-panel">
+      <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="cr-rules-used">
+        <span className="text-muted-foreground">Rules used</span>
+        <Badge variant="secondary">{p ? label(p) : "All programmes"}</Badge>
+        <span className="text-muted-foreground">
+          {p
+            ? `recognised · ${shared} shared + ${own} ${label(p)} check${own === 1 ? "" : "s"}${info.programme_rules === false ? ` (${label(p)}'s own rules are off)` : ""}`
+            : "no card recognised · shared rules only"}
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-muted-foreground">Pipeline decided</span>
         <DecisionBadge status={info.pipeline.status} />
         {info.pipeline.reasons.length > 0 && <span className="text-muted-foreground font-mono">{info.pipeline.reasons.join(", ")}</span>}
         {info.changed && <span className="text-review">→ changed by the custom rules</span>}
       </div>
-      {(exp.card_type || exp.variant || exp.fields) && (
+      {exp.length > 0 && (
         <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          <span className="text-foreground font-medium">Expected</span>
-          {exp.card_type && <span>card type <span className="text-foreground font-mono">{exp.card_type}</span></span>}
-          {exp.variant && <span>variant <span className="text-foreground font-mono">{exp.variant}</span></span>}
-          {exp.fields && <span>fields <span className="text-foreground font-mono">{Object.keys(exp.fields).join(", ")}</span></span>}
+          <span className="text-foreground font-medium">Sent</span>
+          {exp.map(([k, v]) => (
+            <span key={k}>{k} <span className="text-foreground font-mono">{show(v)}</span></span>
+          ))}
         </div>
       )}
       <div className="divide-y rounded-md border">
         {info.results.length === 0 && <p className="text-muted-foreground p-2 text-xs">No rule applied.</p>}
         {info.results.map((c) => (
-          <div key={c.rule} className="flex items-start gap-2 p-2 text-xs">
+          <div key={c.rule} className="flex items-start gap-2 p-2 text-xs" data-testid={`cr-check-${c.rule}`}>
             {c.passed ? <CheckCircle2 className="text-accept mt-0.5 size-4 shrink-0" /> : <XCircle className={cn("mt-0.5 size-4 shrink-0", c.outcome === "REVIEW" ? "text-review" : "text-reject")} />}
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-medium">{c.name}</span>
+                <span className="text-muted-foreground">· {c.scope === "all" ? "shared" : label(c.scope)}</span>
                 {!c.passed && c.reason && <Badge variant="outline" className="font-mono text-[10px]">{c.reason}</Badge>}
                 {!c.passed && c.outcome && <span className="text-muted-foreground">→ {c.outcome}</span>}
               </div>

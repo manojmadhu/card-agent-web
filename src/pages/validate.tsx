@@ -22,10 +22,10 @@ import { SideBadge } from "@/components/photos"
 import { newRequestId, stageLabel, useValidationStream } from "@/lib/use-validation-stream"
 import { pairFiles, type CardGroup } from "@/lib/pairing"
 import { api, photoCount, type CardPhotos } from "@/api/endpoints"
-import { DEFAULT_PARAMS, type Expectations, type PhotoInfo, type Side, type ValidationResult } from "@/api/types"
+import type { PhotoInfo, Side, ValidationResult } from "@/api/types"
+import { ParameterInputs } from "@/components/parameter-inputs"
+import { DEFAULT_PARAMETERS, filledCount, parameterProblem } from "@/lib/custom-rules"
 import { useCards, useCustomRules } from "@/api/queries"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useConnection } from "@/auth/connection"
 import { ms, reasonLabel } from "@/lib/format"
@@ -154,7 +154,7 @@ function SingleValidate() {
   const [slots, setSlots] = React.useState<Partial<Record<SlotKey, Slot>>>({})
   const [requestId, setRequestId] = React.useState(newRequestId)
   const [store, setStore] = React.useState(true)
-  const [expect, setExpect] = React.useState<{ card_type: string; variant: string; fields: string }>({ card_type: "", variant: "", fields: "" })
+  const [expect, setExpect] = React.useState<Record<string, string>>({})
   const [selected, setSelected] = React.useState<string | null>(null)
   const [pinned, setPinned] = React.useState(false)
   const [askSide, setAskSide] = React.useState<Side | null>(null)
@@ -239,31 +239,21 @@ function SingleValidate() {
   const photos = toPhotos(mode, slots)
   const n = photoCount(photos)
 
-  // custom rules: the expectation parameters go under the names the admin configured (defaults otherwise)
+  // custom rules: one input per request parameter the admin defined (the defaults when they cannot be read)
   const { isAdmin } = useConnection()
   const rulesCfg = useCustomRules(isAdmin)
-  const paramNames = rulesCfg.data?.config.params ?? DEFAULT_PARAMS
+  const ruleParams = rulesCfg.data?.config.enabled === false ? [] : rulesCfg.data?.config.parameters ?? DEFAULT_PARAMETERS
   const cardsList = useCards()
-  const expectedProgramme = cardsList.data?.items.find((c) => c.family === expect.card_type)
-  const expectCount = [expect.card_type, expect.variant, expect.fields.trim()].filter(Boolean).length
+  const expectCount = filledCount(Object.fromEntries(Object.entries(expect).filter(([k]) => ruleParams.some((p) => p.name === k))))
 
   const run = () => {
     if (!n) return toast.error("Choose a card photo first")
     setPinned(false)
     setAskSide(null)
-    const values: Expectations = {}
-    if (expect.card_type) values.card_type = expect.card_type
-    if (expect.variant) values.variant = expect.variant
-    if (expect.fields.trim()) {
-      try {
-        const f = JSON.parse(expect.fields)
-        if (!f || typeof f !== "object" || Array.isArray(f)) throw new Error()
-        values.fields = f
-      } catch {
-        return toast.error('Expected field values: a JSON object, e.g. {"card_number": "2210457783"}')
-      }
-    }
-    const expected = Object.keys(values).length ? { names: paramNames, values } : undefined
+    const sent = Object.fromEntries(ruleParams.map((p) => [p.name, (expect[p.name] ?? "").trim()]).filter(([, v]) => v))
+    const problem = parameterProblem(ruleParams, sent)
+    if (problem) return toast.error(problem)
+    const expected = Object.keys(sent).length ? sent : undefined
     s.start(photos, { requestId: requestId.trim() || undefined, store, expected })
   }
 
@@ -337,48 +327,24 @@ function SingleValidate() {
                 Both photos are validated together as one card: one decision, one run. {mode === "sides" ? "A swapped front/back is detected and corrected." : "Sent as “images”: the agent sorts out the sides."}
               </p>
             )}
-            <Collapsible className="rounded-lg border" defaultOpen={false}>
-              <CollapsibleTrigger className="hover:bg-accent/50 flex w-full items-center justify-between rounded-lg p-3 text-left text-sm" data-testid="expect-toggle">
-                <span>
-                  Expected card <span className="text-muted-foreground text-xs">(custom rules, optional)</span>
-                </span>
-                {expectCount > 0 ? <Badge variant="secondary">{expectCount} set</Badge> : <span className="text-muted-foreground text-xs">none</span>}
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-3 border-t p-3">
-                <p className="text-muted-foreground text-xs">
-                  If the card is not what you expect, the result is REJECT (the pipeline's own decision is shown too). Sent as{" "}
-                  <span className="font-mono">{paramNames.card_type}</span>, <span className="font-mono">{paramNames.variant}</span>, <span className="font-mono">{paramNames.fields}</span>.
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="expect-type" className="text-xs">Card type</Label>
-                    <Select value={expect.card_type || "_"} onValueChange={(v) => setExpect({ ...expect, card_type: v === "_" ? "" : v, variant: "" })}>
-                      <SelectTrigger id="expect-type" className="w-full" aria-label="expected card type"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="_">Any</SelectItem>
-                        {(cardsList.data?.items ?? []).map((c) => <SelectItem key={c.family} value={c.family}>{c.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="expect-variant" className="text-xs">Variant</Label>
-                    <Select value={expect.variant || "_"} onValueChange={(v) => setExpect({ ...expect, variant: v === "_" ? "" : v })} disabled={!expectedProgramme}>
-                      <SelectTrigger id="expect-variant" className="w-full" aria-label="expected variant"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="_">Any</SelectItem>
-                        {(expectedProgramme?.variants ?? []).map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="expect-fields" className="text-xs">Field values (JSON)</Label>
-                  <Textarea id="expect-fields" rows={2} value={expect.fields} onChange={(e) => setExpect({ ...expect, fields: e.target.value })}
-                            placeholder='{"card_number": "2210457783"}' className="font-mono text-xs" />
-                </div>
-                {expectCount > 0 && <Button variant="ghost" size="sm" onClick={() => setExpect({ card_type: "", variant: "", fields: "" })}>Clear</Button>}
-              </CollapsibleContent>
-            </Collapsible>
+            {ruleParams.length > 0 && (
+              <Collapsible className="rounded-lg border" defaultOpen={false}>
+                <CollapsibleTrigger className="hover:bg-accent/50 flex w-full items-center justify-between rounded-lg p-3 text-left text-sm" data-testid="expect-toggle">
+                  <span>
+                    Expected card <span className="text-muted-foreground text-xs">(custom rules, optional)</span>
+                  </span>
+                  {expectCount > 0 ? <Badge variant="secondary">{expectCount} set</Badge> : <span className="text-muted-foreground text-xs">none</span>}
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-3 border-t p-3">
+                  <p className="text-muted-foreground text-xs">
+                    One input per request parameter, each sent under its own name. The rules of the programme the card is recognised as decide what they are compared with; the pipeline's own decision is shown too.
+                  </p>
+                  <ParameterInputs params={ruleParams} rules={rulesCfg.data?.config.rules} values={expect} onChange={setExpect}
+                                   programmes={cardsList.data?.items ?? []} idPrefix="expect" />
+                  {expectCount > 0 && <Button variant="ghost" size="sm" onClick={() => setExpect({})}>Clear</Button>}
+                </CollapsibleContent>
+              </Collapsible>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="rid" className="text-xs">Request id (idempotency key)</Label>
               <div className="flex gap-2">

@@ -17,11 +17,8 @@ export function photoCount(p: CardPhotos) {
   return (p.image ? 1 : 0) + (p.front ? 1 : 0) + (p.back ? 1 : 0) + (p.images?.length ?? 0)
 }
 
-/** Caller expectations for the custom rules, sent under the configured parameter names. */
-export interface ExpectedSend {
-  names: T.CustomRulesParams
-  values: T.Expectations
-}
+/** Request parameters for the custom rules, by parameter name, as the caller sends them (text). */
+export type ExpectedSend = Record<string, string>
 
 function photoForm(p: CardPhotos, requestId?: string, expected?: ExpectedSend) {
   const f = new FormData()
@@ -31,12 +28,7 @@ function photoForm(p: CardPhotos, requestId?: string, expected?: ExpectedSend) {
   if (p.image) f.append("image", p.image, name(p.image, "image"))
   p.images?.forEach((b, i) => f.append("images", b, name(b, "images", i)))
   if (requestId) f.append("request_id", requestId)
-  if (expected) {
-    const { names, values } = expected
-    if (values.card_type?.trim()) f.append(names.card_type, values.card_type.trim())
-    if (values.variant?.trim()) f.append(names.variant, values.variant.trim())
-    if (values.fields && Object.keys(values.fields).length) f.append(names.fields, JSON.stringify(values.fields))
-  }
+  if (expected) for (const [k, v] of Object.entries(expected)) if (v.trim()) f.append(k, v.trim())
   return f
 }
 
@@ -63,14 +55,22 @@ export const api = {
   // ------------------------------------------------------------ custom rules (admin)
   customRules: () => request<T.CustomRulesView>("/v1/rules/custom"),
   putCustomRules: (cfg: T.CustomRulesConfig) => request<T.CustomRulesView>("/v1/rules/custom", { method: "PUT", json: cfg }),
-  patchCustomRules: (patch: Partial<Omit<T.CustomRulesConfig, "params">> & { params?: Partial<T.CustomRulesParams> }) =>
-    request<T.CustomRulesView>("/v1/rules/custom", { method: "PATCH", json: patch }),
+  patchCustomRules: (patch: Partial<T.CustomRulesConfig>) => request<T.CustomRulesView>("/v1/rules/custom", { method: "PATCH", json: patch }),
   resetCustomRules: () => request<T.CustomRulesView>("/v1/rules/custom", { method: "DELETE" }),
+  addCustomRuleParameter: (p: T.RequestParameter) => request<T.CustomRulesView>("/v1/rules/custom/parameters", { method: "POST", json: p }),
+  putCustomRuleParameter: (name: string, p: T.RequestParameter) =>
+    request<T.CustomRulesView>(`/v1/rules/custom/parameters/${encodeURIComponent(name)}`, { method: "PUT", json: p }),
+  deleteCustomRuleParameter: (name: string) =>
+    request<T.CustomRulesView>(`/v1/rules/custom/parameters/${encodeURIComponent(name)}`, { method: "DELETE" }),
   addCustomRule: (rule: T.CustomRule) => request<T.CustomRulesView>("/v1/rules/custom/rules", { method: "POST", json: rule }),
   putCustomRule: (id: string, rule: T.CustomRule) =>
     request<T.CustomRulesView>(`/v1/rules/custom/rules/${encodeURIComponent(id)}`, { method: "PUT", json: rule }),
   deleteCustomRule: (id: string) => request<T.CustomRulesView>(`/v1/rules/custom/rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  testCustomRules: (body: { run_id?: string; result?: T.ValidationResult; expected?: T.Expectations; config?: T.CustomRulesConfig }) =>
+  copyCustomRules: (body: { from: string; to: string; rules?: string[]; mode: "add" | "replace" }) =>
+    request<T.CustomRulesView>("/v1/rules/custom/rules/copy", { method: "POST", json: body }),
+  putCustomRulesProgramme: (family: string, settings: T.ProgrammeSettings) =>
+    request<T.CustomRulesView>(`/v1/rules/custom/programmes/${encodeURIComponent(family)}`, { method: "PUT", json: settings }),
+  testCustomRules: (body: { run_id?: string; result?: T.ValidationResult; expected?: Record<string, unknown>; config?: T.CustomRulesConfig }) =>
     request<T.CustomRulesTest>("/v1/rules/custom/test", { method: "POST", json: body }),
   pipelineSteps: () => request<{ steps: T.PipelineStep[] }>("/v1/pipeline/steps"),
 

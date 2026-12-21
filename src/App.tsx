@@ -24,6 +24,7 @@ const EvaluationSetPage = React.lazy(() => import("@/pages/evaluation-set"))
 const SystemPage = React.lazy(() => import("@/pages/system"))
 const AiPage = React.lazy(() => import("@/pages/ai"))
 const CustomRulesPage = React.lazy(() => import("@/pages/custom-rules"))
+const CustomRuleParametersPage = React.lazy(() => import("@/pages/custom-rule-parameters"))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -70,6 +71,7 @@ export default function App() {
                     <Route path="/system" element={<SystemPage />} />
                     <Route path="/ai" element={<AiPage />} />
                     <Route path="/custom-rules" element={<CustomRulesPage />} />
+                    <Route path="/custom-rules/parameters" element={<CustomRuleParametersPage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </React.Suspense>

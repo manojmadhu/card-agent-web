@@ -572,14 +572,18 @@ export interface Ready {
 }
 
 // ------------------------------------------------------------------ custom rules (after the pipeline)
-export type CustomRuleType =
-  | "card_type_match" | "variant_match" | "fields_match"
-  | "field_required" | "field_equals" | "field_in" | "field_regex" | "min_confidence" | "expiry_min_days"
+export type CustomRuleTarget =
+  | "programme" | "variant" | "country" | "issuer" | "field" | "fields" | "family_confidence" | "variant_confidence"
+export type CustomRuleOperator =
+  | "equals" | "one_of" | "starts_with" | "contains" | "matches" | "on_or_after" | "on_or_before" | "at_least" | "at_most" | "is_read"
+export type ParameterType = "text" | "number" | "date" | "list" | "json"
 
 export interface CustomRuleCheck {
   rule: string
   name: string
-  type: CustomRuleType | string
+  scope: string // "all" = shared rule, otherwise the programme id
+  target?: CustomRuleTarget | null
+  operator?: CustomRuleOperator | null
   passed: boolean
   expected?: unknown
   actual?: unknown
@@ -589,57 +593,87 @@ export interface CustomRuleCheck {
   message?: string | null
 }
 
-/** Caller expectations, by meaning (the request parameter names are configurable). */
-export interface Expectations {
-  card_type?: string
-  variant?: string
-  fields?: Record<string, string>
-}
+/** The request parameters the caller sent, by parameter name (parsed by type). */
+export type Expectations = Record<string, unknown>
 
 export interface CustomRulesInfo {
   status: "pass" | "fail"
   changed: boolean // final status differs from the pipeline's
+  programme?: string | null // whose rules ran with the shared ones; null = shared only (no card)
+  programme_rules?: boolean // that programme's own rules ran
   pipeline: { status: Decision; reasons: string[] }
   expected: Expectations
   results: CustomRuleCheck[]
   version?: string | null
 }
 
+export interface RequestParameter {
+  name: string
+  label: string
+  type: ParameterType
+  required: boolean
+  description: string
+  example: string
+}
+
 export interface CustomRule {
   id: string
   name: string
   enabled: boolean
-  type: CustomRuleType
-  families: string[] // empty = every programme
+  scope: string // "all" or a programme id
+  target: CustomRuleTarget
   field?: string | null
+  operator: CustomRuleOperator
+  compare: "parameter" | "value"
+  parameter?: string | null
   value?: string | null
-  values: string[]
-  pattern?: string | null
-  target: "family" | "variant"
-  min?: number | null
-  days?: number | null
+  if_missing: "skip" | "fail"
+  if_unavailable: "fail" | "skip"
   outcome: "REJECT" | "REVIEW"
   reason: string
   message: string
 }
 
-export interface CustomRulesParams {
-  card_type: string
-  variant: string
-  fields: string
+export interface ProgrammeSettings {
+  enabled: boolean // the programme's own rules
+  shared_off: string[] // shared rules switched off for this programme
 }
 
 export interface CustomRulesConfig {
   enabled: boolean
-  params: CustomRulesParams
+  parameters: RequestParameter[]
   rules: CustomRule[]
+  programmes: Record<string, ProgrammeSettings>
+}
+
+export interface CustomRulesProgramme {
+  family: string
+  name: string
+  enabled: boolean
+  shared_off: string[]
+  own_rules: number
+  own_rules_on: number
+  shared_rules: number
+  shared_rules_on: number
+  fields: string[]
 }
 
 export interface CustomRulesView {
   config: CustomRulesConfig
   updated_at: string | null
-  rule_types: Record<string, { kind: "expectation" | "admin"; needs: string[]; help: string; default_reason: string }>
-  reserved_params: string[]
+  programmes: CustomRulesProgramme[]
+  parameter_usage: Record<string, { rule: string; name: string; scope: string; enabled: boolean }[]>
+  unknown_scopes: string[]
+  options: {
+    targets: Record<CustomRuleTarget, string>
+    operators: Record<CustomRuleTarget, CustomRuleOperator[]>
+    operator_labels: Record<CustomRuleOperator, string>
+    parameter_types: ParameterType[]
+    reserved_params: string[]
+  }
+  rules_switched_off?: string[]
+  copied?: string[]
+  unknown_fields?: string[]
 }
 
 export interface CustomRulesTest {
@@ -648,8 +682,6 @@ export interface CustomRulesTest {
   pipeline: { status: Decision; reasons: string[] }
   custom_rules: CustomRulesInfo | null
   applied: boolean
-  expectation_rules: string[]
+  programme: string | null
 }
-
-export const DEFAULT_PARAMS: CustomRulesParams = { card_type: "expected_card_type", variant: "expected_variant", fields: "expected_fields" }
 

@@ -55,13 +55,17 @@ Against a server without per-reference boxes, the Field layout button is hidden 
 
 ## Custom rules (API branch `feature/ai-field-layout`)
 
-Checks on the finished result, after the pipeline has decided and before the result is stored and returned. They can only make a decision stricter; the pipeline's own decision is always returned too (`custom_rules.pipeline`).
+Checks on the finished result, after the pipeline has decided and before the result is stored and returned. Each programme has its own rules; rules under **All programmes** are shared. A failed rule makes the result REJECT or REVIEW; rules never loosen a decision, and the pipeline's own decision is always returned too (`custom_rules.pipeline`).
 
-- **Quality → Custom rules** (admin): switch them on or off; rename the request parameters (`expected_card_type`, `expected_variant`, `expected_fields` by default) with a ready-to-copy example request; add, edit, switch off or delete rules (expected card type / variant / field values sent by the caller, and admin rules: field required, equals, one of, pattern, minimum confidence, days to expiry; outcome REJECT or REVIEW, reason code, message, programmes); **Test on a run** checks a stored run against the saved rules without changing anything.
-- **Validate a card → Expected card (optional):** pick the expected card type and variant, or type expected field values; they are sent under the configured names.
-- **Results:** when the rules changed the decision, the headline says "Changed by custom rules · pipeline decided ACCEPT"; the Result tab has a **Custom rules** panel with every check (expected, got, reason, outcome).
+- **Quality → Custom rules** (admin): on/off switch; programmes on the left (All programmes + each programme with a summary such as "1 own · 2 of 3 shared"). For a programme: its own rules (switch, edit, delete), a **Rules on** switch, the shared rules with a switch per programme, **Copy rules…** from another programme (added switched off, or replace) and **Add rule**. The rule dialog: card value (programme, variant, country, issuer, a field, field values, confidence), condition, compare with a request parameter (or **+ New parameter…**) or a fixed value, what to do when the parameter is not sent or the value can't be read, the outcome, reason code and message, and a "Reads as" sentence. **Test on a run** checks a stored run against the saved rules without changing anything.
+- **Custom rules → Request parameters** (admin): one list shared by every programme. Add, edit (renaming updates the rules using it) or delete (its rules are switched off) parameters of type text, number, date, list or JSON; a ready-to-copy example request.
+- **Validate a card → Expected card (optional):** one input per parameter, sent under its name (programme and variant parameters get a list, dates a date picker, JSON a text area).
+- **Results:** the headline says "Changed by custom rules · pipeline decided ACCEPT" when the rules changed the decision; the Result tab has a **Custom rules** panel: the rules used (the recognised programme, or All programmes when no card was recognised) and every check with its scope (shared or the programme), expected, got, reason and outcome.
 
-![Custom rules page](docs/screenshots/custom-rules/01-page.png)
+| | |
+|---|---|
+| ![Rules by programme](docs/screenshots/custom-rules/01-rules-by-programme.png) | ![Rule dialog](docs/screenshots/custom-rules/02-rule-dialog.png) |
+| ![Request parameters](docs/screenshots/custom-rules/03-parameters.png) | ![Result](docs/screenshots/custom-rules/04-result.png) |
 
 ## Quick start (development)
 
@@ -117,7 +121,7 @@ npm run build
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e             # 23 end-to-end steps, real browser + real API (2.0 or 2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:two-sided   # 16 two-sided steps (2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delta npm run e2e:field-layout   # 11 steps: detect, drag, save, validate (field-layout server)
-CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 10 steps: rules page, expected card, rename, add/test/delete a rule
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 14 steps: rules by programme, parameters, rule dialog, copy, Validate inputs, test on a run
 ```
 
 ## Project layout

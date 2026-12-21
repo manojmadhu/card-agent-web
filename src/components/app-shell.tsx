@@ -81,6 +81,7 @@ export const TITLES: [RegExp, string][] = [
   [/^\/cards/, "Card programmes"],
   [/^\/registry/, "Registry & sync"],
   [/^\/ai/, "AI & API keys"],
+  [/^\/custom-rules\/parameters/, "Request parameters"],
   [/^\/custom-rules/, "Custom rules"],
   [/^\/evaluations\/sets\/.+/, "Evaluation set"],
   [/^\/evaluations\/.+/, "Evaluation report"],
