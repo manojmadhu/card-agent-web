@@ -335,15 +335,20 @@ The container is `nginx-unprivileged` on port 8080 with health check `/console-h
 
 ![Copy rules](screenshots/custom-rules/05-copy.png)
 
-## 14. AI field extraction (API `feature/ai-field-layout`, docs/AI_CLASSIFICATION.md there)
+## 14. OCR + AI and rejection messages (API `feature/ai-field-layout`, docs/AI_CLASSIFICATION.md there)
 
-**What.** A fallback after stage 6: fields of photographed sides that were not read, have the wrong format, or have a confidence below the threshold are sent in one text-only request to the connected AI model, with the full-card OCR text of every used photo and the field definitions. Answers are used only when they match the field's regex, reach `fields_min_confidence` and (default) appear in the OCR text; a valid OCR reading is replaced only by a different, more confident answer, or confirmed by the same value. Settings in `/v1/ai/config`: `fields_enabled`, `fields_threshold` (null = `scoring.field_min_confidence`), `fields_min_confidence`, `fields_require_in_text`, `fields_review` (`AI_FIELDS` → REVIEW). Result: `ai_fields` (asked, filled, replaced, confirmed, rejected with reasons), `fields.*.source = "ai"`.
+**What.** Added on top of the unchanged pipeline, on the AI connection, text only:
+- *Fields*: a field of a photographed side that the marked field box could not read (neither `ocr_layout` nor `ocr_roi`) is asked from the model, in one request with the full-card OCR text and the field definitions. An answer is used if it matches the field's regex, reaches `fields_min_confidence` and (default) appears in the OCR text; it fills an empty field or replaces a value read next to the label / anywhere on the card. Fields the box read are never sent.
+- *Card type*: when classification (evidence, and AI classification if on) cannot recognise the card, the model names the programme from the OCR text; the card is processed as that programme and gets `AI_CARD_TYPE` (ACCEPT → REVIEW).
+- *Message*: every REJECT result has `message` and `message_source` (`reasons`, or `ai` with `message_enabled`), made after the custom rules from the final reasons.
+
+Settings in `/v1/ai/config`: `fields_enabled`, `fields_card_type`, `fields_min_confidence`, `fields_require_in_text`, `fields_review`, `message_enabled`. Result: `ai_fields` (asked, filled, replaced, confirmed, rejected, `card_type`), `fields.*.source = "ai"`, `message`, `message_source`.
 
 **Console.**
-- `src/pages/ai.tsx`: **AI field extraction** card under AI classification: own switch (needs the saved connection), threshold from the decision setting or an own value, minimum AI confidence, *Value must be in the OCR text*, *Send AI-read fields to review*, Save / Discard. *Reset to defaults* resets both AI features.
-- `result-view.tsx`: `AiFieldsNote` under *Extracted fields* (model, threshold, asked, read, confirmed, not used and why, time); `lib/layout.ts` labels the source *AI from OCR text*; `lib/format.ts` labels `AI_FIELDS`.
-- Types: `AiFieldsInfo`, `AiConfig.fields_*`, `AiConfigView.fields_active`, `ValidationResult.ai_fields`, `FieldSource` + `"ai"` (all optional: older servers keep working).
+- `src/pages/ai.tsx`: **OCR + AI** card (own switch, needs the saved connection; card type when classification fails, minimum AI confidence, value must be in the OCR text, send AI-read fields to review) and **Rejection message** card (switch *AI writes it*). *Reset to defaults* resets every AI feature.
+- `result-view.tsx`: `DecisionHeadline` shows the message (marked *AI* when the model wrote it); `AiFieldsNote` under *Extracted fields* (card type by OCR + AI, fields asked / read / confirmed / not used and why); `lib/layout.ts` labels the source *AI from OCR text*; `lib/format.ts` labels `AI_FIELDS` and `AI_CARD_TYPE`.
+- Types: `AiFieldsInfo`, `AiCardTypeInfo`, `AiConfig.fields_*` / `message_enabled`, `AiConfigView.fields_active` / `message_active`, `ValidationResult.ai_fields` / `message` / `message_source`, `FieldSource` + `"ai"` (all optional: older servers keep working).
 
-**Verification.** `npm run e2e:ai-fields` (9 steps, live API + Chrome + a fake OpenAI-compatible server on 127.0.0.1 that answers from the OCR text in the prompt): off and not switchable without a connection; connection saved with AI classification off, field extraction switched on; own threshold and minimum confidence saved and shown after reload; a validation with threshold 1 asks every field and the result note shows what was read, confirmed and not used; review option saved; switched off = no AI call and no note; reset; no page errors. The custom-rules (14), two-sided (19), field-layout (11) and console (23) suites pass unchanged.
+**Verification.** `npm run e2e:ai-fields` (11 steps, live API + Chrome + a fake OpenAI-compatible server on 127.0.0.1 that answers from the prompt): both cards off and not switchable without a connection; a rejected card has a message built from the reasons; connection saved with AI classification off, OCR + AI on; options saved and shown after reload; fields the boxes read are not sent; with classification made to fail, the card type comes from OCR + AI and the card goes to REVIEW with `AI_CARD_TYPE`; the AI writes the rejection message; switched off = no AI call, message from the reasons; reset; no page errors. The custom-rules (14), two-sided (19), field-layout (11) and console (23) suites pass unchanged.
 
-![AI field extraction](screenshots/ai-fields/01-settings.png)
+![OCR + AI](screenshots/ai-fields/01-settings.png)

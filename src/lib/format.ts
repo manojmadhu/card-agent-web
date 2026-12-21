@@ -41,6 +41,7 @@ const REASON_TEXT: Record<string, string> = {
   AMBIGUOUS_VARIANT: "Variant could not be decided",
   AI_ASSISTED: "The AI changed the decided card — check it",
   AI_FIELDS: "Fields were read by the AI — check them",
+  AI_CARD_TYPE: "The card type was named by the AI — check it",
   INVALID_CARD_TYPE: "Not the expected card type (custom rule)",
   INVALID_VARIANT: "Not the expected variant (custom rule)",
   INVALID_FIELD_VALUE: "A field does not have the expected value (custom rule)",

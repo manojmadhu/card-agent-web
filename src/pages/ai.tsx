@@ -1,8 +1,8 @@
-// Admin: AI classification (switchable, connection + how its answer is used), AI field extraction (switchable,
-// same connection) and API keys for validation.
+// Admin: AI classification (switchable, connection + how its answer is used), OCR + AI and rejection messages
+// (switchable, same connection) and API keys for validation.
 // Server: /v1/ai/config, /v1/ai/test, /v1/access (docs/API.md §9, docs/AI_CLASSIFICATION.md).
 import * as React from "react"
-import { Bot, CheckCircle2, KeyRound, ScanText, Loader2, Plug, Plus, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react"
+import { Bot, CheckCircle2, KeyRound, MessageSquareText, ScanText, Loader2, Plug, Plus, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AdminRequired, ConfirmDialog, CopyButton, ErrorState, LoadingRows, PageHeader } from "@/components/common"
-import { qk, useAccess, useAiConfig, useSettings } from "@/api/queries"
+import { qk, useAccess, useAiConfig } from "@/api/queries"
 import { api } from "@/api/endpoints"
 import type { AccessView, AiConfig, AiConfigPatch, AiConfigView, AiTestResult, ApiKeyCreated } from "@/api/types"
 import { useConnection } from "@/auth/connection"
@@ -38,7 +38,7 @@ export default function AiPage() {
     <div className="space-y-6">
       <PageHeader
         title="AI & API keys"
-        description="Optional AI classification and AI field extraction from a self-hosted model, and the API keys clients need for validation. Changes apply on every server within 5 seconds, without a restart."
+        description="Optional AI classification, OCR + AI and rejection messages from a self-hosted model, and the API keys clients need for validation. Changes apply on every server within 5 seconds, without a restart."
       />
       <AiCard />
       <AiFieldsCard />
@@ -224,7 +224,7 @@ function AiForm({ view }: { view: AiConfigView }) {
         </div>
       </CardFooter>
       <ConfirmDialog open={reset} onOpenChange={setReset} destructive title="Reset the AI settings?"
-        description="Switches AI classification and AI field extraction off and removes the endpoint, model and secret key."
+        description="Switches every AI feature off (classification, OCR + AI, rejection messages) and removes the endpoint, model and secret key."
         confirmLabel="Reset"
         onConfirm={async () => {
           apply(await api.resetAiConfig())
@@ -273,97 +273,94 @@ function Toggle({ label, k, form, set, help }: {
   )
 }
 
-// ======================================================================= AI field extraction
-type FieldsForm = Pick<AiConfig, "fields_threshold" | "fields_min_confidence" | "fields_require_in_text" | "fields_review">
-const FIELDS_KEYS: (keyof FieldsForm)[] = ["fields_threshold", "fields_min_confidence", "fields_require_in_text", "fields_review"]
+// ======================================================================= OCR + AI
+type FieldsForm = Pick<AiConfig, "fields_min_confidence" | "fields_require_in_text" | "fields_review" | "fields_card_type">
+const FIELDS_KEYS: (keyof FieldsForm)[] = ["fields_min_confidence", "fields_require_in_text", "fields_review", "fields_card_type"]
 const pickFields = (c: AiConfig): FieldsForm => Object.fromEntries(FIELDS_KEYS.map((k) => [k, c[k]])) as FieldsForm
 
 function AiFieldsCard() {
   const q = useAiConfig()
   if (q.isLoading || q.error || !q.data) return null                 // the classification card shows the state
-  return <AiFieldsForm key={q.data.updated_at ?? "defaults"} view={q.data} />
+  return (
+    <>
+      <AiFieldsForm key={q.data.updated_at ?? "defaults"} view={q.data} />
+      <MessageCard view={q.data} />
+    </>
+  )
 }
 
-function AiFieldsForm({ view }: { view: AiConfigView }) {
+function useAiPatch() {
   const qc = useQueryClient()
-  const saved = view.config
-  const settings = useSettings()
-  const decisionThreshold: number | undefined = settings.data?.effective?.scoring?.field_min_confidence
-  const [form, setForm] = React.useState<FieldsForm>(() => pickFields(saved))
-  const [busy, setBusy] = React.useState<"save" | "toggle" | null>(null)
-  const configured = !!(saved.endpoint && saved.model)
-  const patch: AiConfigPatch = Object.fromEntries(FIELDS_KEYS.filter((k) => form[k] !== saved[k]).map((k) => [k, form[k]]))
-  const dirty = Object.keys(patch).length > 0
-  const set = <K extends keyof FieldsForm>(k: K, v: FieldsForm[K]) => setForm({ ...form, [k]: v })
-  const own = form.fields_threshold !== null
-  const threshold = form.fields_threshold ?? decisionThreshold
-
-  const run = async (what: "save" | "toggle", body: AiConfigPatch, ok: string) => {
+  const [busy, setBusy] = React.useState<string | null>(null)
+  const run = async (what: string, body: AiConfigPatch, ok: string) => {
     setBusy(what)
     try {
       const v = await api.patchAiConfig(body)
       qc.setQueryData(qk.ai, v)
-      if (what === "save") setForm(pickFields(v.config))
       toast.success(ok)
+      return v
     } catch (e) {
       toast.error(errText(e))
+      return null
     } finally {
       setBusy(null)
     }
   }
+  return { busy, run }
+}
 
-  const status = !saved.fields_enabled ? (
-    <Badge variant="outline">Off</Badge>
-  ) : view.circuit_open ? (
-    <Badge variant="destructive">On · endpoint failing (paused)</Badge>
-  ) : view.fields_active ? (
-    <Badge className="bg-emerald-600 text-white">On</Badge>
-  ) : (
-    <Badge variant="destructive">On · not active</Badge>
+function featureBadge(on: boolean, active: boolean | undefined, paused: boolean) {
+  if (!on) return <Badge variant="outline">Off</Badge>
+  if (paused) return <Badge variant="destructive">On · endpoint failing (paused)</Badge>
+  return active ? <Badge className="bg-emerald-600 text-white">On</Badge> : <Badge variant="destructive">On · not active</Badge>
+}
+
+function ConnectionNote({ saved, testid }: { saved: AiConfig; testid: string }) {
+  if (saved.endpoint && saved.model) {
+    return (
+      <p className="text-muted-foreground text-xs" data-testid={testid}>
+        Uses the connection above: <span className="text-foreground font-mono">{saved.model}</span> at <span className="text-foreground font-mono">{saved.endpoint}</span>{saved.enabled ? "" : " (AI classification can stay off)"}. Only text is sent, no photo.
+      </p>
+    )
+  }
+  return (
+    <Alert>
+      <Plug className="size-4" />
+      <AlertTitle>Not connected yet</AlertTitle>
+      <AlertDescription>Set the endpoint and model in AI classification above and save. Then switch this on.</AlertDescription>
+    </Alert>
   )
+}
+
+function AiFieldsForm({ view }: { view: AiConfigView }) {
+  const saved = view.config
+  const { busy, run } = useAiPatch()
+  const [form, setForm] = React.useState<FieldsForm>(() => pickFields(saved))
+  const configured = !!(saved.endpoint && saved.model)
+  const patch: AiConfigPatch = Object.fromEntries(FIELDS_KEYS.filter((k) => form[k] !== saved[k]).map((k) => [k, form[k]]))
+  const dirty = Object.keys(patch).length > 0
+  const set = <K extends keyof FieldsForm>(k: K, v: FieldsForm[K]) => setForm({ ...form, [k]: v })
 
   return (
     <Card data-testid="ai-fields-card">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><ScanText className="size-5" /> AI field extraction {status}</CardTitle>
+        <CardTitle className="flex items-center gap-2"><ScanText className="size-5" /> OCR + AI {featureBadge(saved.fields_enabled, view.fields_active, view.circuit_open)}</CardTitle>
         <CardDescription>
-          When a field was not read, has the wrong format or its confidence is below the threshold, the full-card OCR text and the programme's field definitions go to the connected model, which reads those fields. Every answer is checked against the field's format before it is used. Off = no call and exactly the same results.
+          On top of the pipeline: fields the marked field box could not read are read by the connected model from the full-card OCR text, in the field's format. When classification cannot recognise the card, the model names the card type from the OCR text, and the card goes to review. Off = no call and exactly the same results.
         </CardDescription>
         <CardAction className="flex items-center gap-2">
           <Label htmlFor="ai-fields-enabled" className="text-sm">Enabled</Label>
           <Switch id="ai-fields-enabled" checked={saved.fields_enabled} disabled={busy !== null || (!saved.fields_enabled && !configured)}
-                  aria-label="AI field extraction enabled"
-                  onCheckedChange={(on) => run("toggle", { fields_enabled: on }, on ? "AI field extraction switched on" : "AI field extraction switched off")} />
+                  aria-label="OCR + AI enabled"
+                  onCheckedChange={(on) => run("toggle", { fields_enabled: on }, on ? "OCR + AI switched on" : "OCR + AI switched off")} />
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
-        {configured ? (
-          <p className="text-muted-foreground text-xs" data-testid="ai-fields-connection">
-            Uses the connection above: <span className="text-foreground font-mono">{saved.model}</span> at <span className="text-foreground font-mono">{saved.endpoint}</span>{saved.enabled ? "" : " (AI classification can stay off)"}. Only text is sent, no photo.
-          </p>
-        ) : (
-          <Alert>
-            <Plug className="size-4" />
-            <AlertTitle>Not connected yet</AlertTitle>
-            <AlertDescription>Set the endpoint and model in AI classification above and save. Then switch AI field extraction on.</AlertDescription>
-          </Alert>
-        )}
+        <ConnectionNote saved={saved} testid="ai-fields-connection" />
         <section className="grid gap-4 md:grid-cols-2">
-          <Field label="Threshold" help={own ? "Fields below this confidence are read by the AI." : `Uses the decision setting "field OCR confidence" (${decisionThreshold ?? "…"}): the threshold behind LOW_CONFIDENCE.`}>
-            <div className="flex gap-2">
-              <Select value={own ? "own" : "decision"} onValueChange={(v) => set("fields_threshold", v === "own" ? (decisionThreshold ?? 0.55) : null)}>
-                <SelectTrigger id="ai-fields-threshold-mode" className="w-48" aria-label="threshold source"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="decision">Decision setting</SelectItem>
-                  <SelectItem value="own">Own threshold</SelectItem>
-                </SelectContent>
-              </Select>
-              <Input id="ai-fields-threshold" type="number" inputMode="decimal" min={0} max={1} step={0.05} disabled={!own}
-                     value={threshold === undefined ? "" : String(threshold)} aria-label="threshold"
-                     onChange={(e) => e.target.value !== "" && set("fields_threshold", Number(e.target.value))} className="font-mono" />
-            </div>
-          </Field>
-          <Field label="Minimum AI confidence" help="AI answers below this are not used.">
+          <FieldsToggle label="Card type when classification fails" k="fields_card_type" form={form} set={set}
+                        help="The model picks the programme from the OCR text. Such a card is never accepted automatically: reason AI_CARD_TYPE, status REVIEW." />
+          <Field label="Minimum AI confidence" help="AI answers (fields and card type) below this are not used.">
             <Input id="ai-fields-min-confidence" type="number" inputMode="decimal" min={0} max={1} step={0.05} value={String(form.fields_min_confidence)}
                    onChange={(e) => e.target.value !== "" && set("fields_min_confidence", Number(e.target.value))} className="font-mono" />
           </Field>
@@ -375,7 +372,7 @@ function AiFieldsForm({ view }: { view: AiConfigView }) {
       </CardContent>
       <CardFooter className="flex justify-end gap-2">
         {dirty && <Button variant="ghost" onClick={() => setForm(pickFields(saved))} disabled={busy !== null}>Discard</Button>}
-        <Button onClick={() => run("save", patch, "AI field extraction saved")} disabled={busy !== null || !dirty}>
+        <Button onClick={async () => { const v = await run("save", patch, "OCR + AI saved"); if (v) setForm(pickFields(v.config)) }} disabled={busy !== null || !dirty}>
           {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
         </Button>
       </CardFooter>
@@ -383,8 +380,33 @@ function AiFieldsForm({ view }: { view: AiConfigView }) {
   )
 }
 
+function MessageCard({ view }: { view: AiConfigView }) {
+  const saved = view.config
+  const { busy, run } = useAiPatch()
+  const configured = !!(saved.endpoint && saved.model)
+  return (
+    <Card data-testid="ai-message-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><MessageSquareText className="size-5" /> Rejection message {featureBadge(saved.message_enabled, view.message_active, view.circuit_open)}</CardTitle>
+        <CardDescription>
+          Every rejected card gets a <span className="font-mono">message</span>: one text for the person who sent it, from all the reasons (glare, low resolution, back side missing, failed custom rules …). On: the model writes it from the reasons. Off, or if the model does not answer: it is built from the reasons.
+        </CardDescription>
+        <CardAction className="flex items-center gap-2">
+          <Label htmlFor="ai-message-enabled" className="text-sm">AI writes it</Label>
+          <Switch id="ai-message-enabled" checked={saved.message_enabled} disabled={busy !== null || (!saved.message_enabled && !configured)}
+                  aria-label="AI rejection message enabled"
+                  onCheckedChange={(on) => run("toggle", { message_enabled: on }, on ? "AI rejection messages switched on" : "AI rejection messages switched off")} />
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <ConnectionNote saved={saved} testid="ai-message-connection" />
+      </CardContent>
+    </Card>
+  )
+}
+
 function FieldsToggle({ label, k, form, set, help }: {
-  label: string; k: "fields_require_in_text" | "fields_review"; form: FieldsForm
+  label: string; k: "fields_require_in_text" | "fields_review" | "fields_card_type"; form: FieldsForm
   set: <K extends keyof FieldsForm>(k: K, v: FieldsForm[K]) => void; help: string
 }) {
   return (

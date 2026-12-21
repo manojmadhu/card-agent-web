@@ -33,7 +33,7 @@ export interface FieldResult {
   layout?: "reference" | "card" | null
 }
 
-export type FieldSource = "ocr_layout" | "ocr_roi" | "ocr_label" | "ocr_fulltext" | "vlm" | "ai" | "none" // ai: AI field extraction
+export type FieldSource = "ocr_layout" | "ocr_roi" | "ocr_label" | "ocr_fulltext" | "vlm" | "ai" | "none" // ai: OCR + AI
 
 export interface RuleResult {
   rule: string
@@ -95,7 +95,9 @@ export interface ValidationResult {
   photos?: PhotoInfo[] // 2.1
   missing_sides?: Side[] // 2.1: required sides without a usable photo
   ai?: AiInfo | null // 2.2: null / absent while AI classification is off
-  ai_fields?: AiFieldsInfo | null // null / absent while AI field extraction is off
+  ai_fields?: AiFieldsInfo | null // null / absent while OCR + AI is off
+  message?: string | null // REJECT: one text from all the reasons
+  message_source?: "ai" | "reasons" | null
   custom_rules?: CustomRulesInfo | null // checked after the pipeline (docs/CUSTOM_RULES.md); null = none applied
 }
 
@@ -117,19 +119,29 @@ export interface AiInfo {
   error?: string | null
 }
 
-/** What AI field extraction did for one request (null / absent while it is off). */
+/** OCR + AI card type: asked only when classification could not recognise the card. */
+export interface AiCardTypeInfo {
+  called: boolean
+  status: "ok" | "no_match" | "low_confidence" | "no_text" | "error" | "circuit_open" | string
+  family: string | null
+  confidence: number
+  ms: number
+  error?: string | null
+}
+
+/** What OCR + AI did for one request (null / absent while it is off). */
 export interface AiFieldsInfo {
   model: string
-  threshold: number
   called: boolean
-  status: "not_needed" | "no_text" | "ok" | "error" | "circuit_open" | string
-  asked: string[]
+  status: "no_card" | "not_needed" | "no_text" | "ok" | "error" | "circuit_open" | string
+  asked: string[] // fields the marked field box could not read
   filled: string[]
   replaced: string[]
   confirmed: string[]
   rejected: Record<string, string>
   ms: number
   error?: string | null
+  card_type?: AiCardTypeInfo | null
 }
 
 export interface AiConfig {
@@ -145,25 +157,29 @@ export interface AiConfig {
   review_ai_decisions: boolean
   send_ocr_text: boolean
   timeout_s: number
-  // AI field extraction (same connection, own switch)
+  // OCR + AI (same connection, own switch)
   fields_enabled: boolean
-  fields_threshold: number | null // null = the decision setting scoring.field_min_confidence
   fields_min_confidence: number
   fields_require_in_text: boolean
   fields_review: boolean
+  fields_card_type: boolean
+  // REJECT message written by the model
+  message_enabled: boolean
   api_key_set: boolean
   api_key_hint: string | null
   ready: boolean
   fields_ready: boolean
+  message_ready: boolean
 }
 
 /** PATCH body: any subset; api_key "" clears the key, leaving it out keeps it. */
-export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready" | "fields_ready">> & { api_key?: string }
+export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready" | "fields_ready" | "message_ready">> & { api_key?: string }
 
 export interface AiConfigView {
   config: AiConfig
   active: boolean
-  fields_active?: boolean // AI field extraction is working on this server (older servers: absent)
+  fields_active?: boolean // OCR + AI is working on this server (older servers: absent)
+  message_active?: boolean // AI rejection messages are working on this server
   circuit_open: boolean
   updated_at: string | null
   allow_public_endpoints: boolean

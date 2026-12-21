@@ -100,12 +100,20 @@ export function FieldsTable({ r }: { r: ValidationResult }) {
 function AiFieldsNote({ ai }: { ai: NonNullable<ValidationResult["ai_fields"]> }) {
   const used = [...ai.filled, ...ai.replaced]
   const rejected = Object.entries(ai.rejected ?? {})
+  const ct = ai.card_type
   return (
     <div className="text-muted-foreground space-y-0.5 rounded-md border px-3 py-2 text-xs" data-testid="ai-fields-note">
+      {ct && (
+        <div data-testid="ai-card-type-note">
+          <span className="text-foreground font-medium">Card type by OCR + AI</span> (classification failed):{" "}
+          {ct.status === "ok" && ct.family ? `${ct.family} (${ct.confidence.toFixed(2)}) — sent to review` : `${ct.status.replace(/_/g, " ")}${ct.error ? `: ${ct.error}` : ""}`}
+          {ct.called ? ` · ${ms(ct.ms)}` : ""}
+        </div>
+      )}
       <div>
-        <span className="text-foreground font-medium">AI field extraction</span> ({ai.model}, threshold {ai.threshold.toFixed(2)}):{" "}
+        <span className="text-foreground font-medium">OCR + AI fields</span> ({ai.model}):{" "}
         {!ai.called
-          ? ai.status === "no_text" ? "no OCR text to read from" : ai.status === "circuit_open" ? "endpoint failing, paused — OCR readings kept" : "not needed — every field was read well enough"
+          ? ai.status === "no_text" ? "no OCR text to read from" : ai.status === "circuit_open" ? "endpoint failing, paused — OCR readings kept" : ai.status === "no_card" ? "no card recognised" : "not needed — the field boxes read every field"
           : ai.status !== "ok"
             ? `${ai.status.replace(/_/g, " ")}${ai.error ? `: ${ai.error}` : ""} — OCR readings kept`
             : `asked ${ai.asked.join(", ")}${used.length ? ` · read ${used.join(", ")}` : ai.confirmed.length ? "" : " · nothing usable"}${ai.confirmed.length ? ` · confirmed ${ai.confirmed.join(", ")}` : ""}`}
@@ -236,6 +244,11 @@ export function DecisionHeadline({ r }: { r: ValidationResult }) {
       <div className="text-sm">
         <div className="font-medium">{r.status === "ACCEPT" ? "Card accepted automatically" : r.status === "REVIEW" ? "A person must decide" : "Card rejected"}</div>
         <div className="text-muted-foreground text-xs">{r.reasons.length ? reasonLabel(r.reasons[0]) : "All checks passed"}</div>
+        {r.message && (
+          <div className="mt-1 max-w-xl text-xs" data-testid="result-message">
+            <span className="text-muted-foreground">Message{r.message_source === "ai" ? " (AI)" : ""}: </span>{r.message}
+          </div>
+        )}
         {r.custom_rules?.changed && (
           <div className="text-review mt-0.5 flex items-center gap-1 text-xs" data-testid="custom-rules-changed">
             <ShieldAlert className="size-3.5" /> Changed by custom rules · pipeline decided {r.custom_rules.pipeline.status}
