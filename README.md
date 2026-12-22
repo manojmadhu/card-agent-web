@@ -115,19 +115,20 @@ Stage 2 finds the card's outline and corrects the perspective before the full-ca
 ## Production deployment
 
 ```bash
-docker build -f deploy/Dockerfile -t card-agent-console .
-docker run -p 8081:8080 -e CARD_AGENT_API=http://card-agent:8080 card-agent-console
+docker build -f deploy/Dockerfile -t card-agent-console:1.0.0 --build-arg VITE_API_BASE=http://<api-server>:8080 .
+docker run -d --name card-agent-console --restart unless-stopped -p 8081:8080 card-agent-console:1.0.0
 ```
-The image serves the static build with nginx and reverse-proxies the API on the same origin (`deploy/nginx.conf.template`):
+The image serves the static build with Node (`serve`) on port 8080. The browser calls the API directly:
 
-- Server-Sent Events are not buffered on `/v1/cards/validate/stream`.
-- Uploads up to 520 MB are accepted (evaluation zips).
-- Responses carry a strict Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff` and `no-referrer`.
-- `/console-health` is the container health check.
+- `VITE_API_BASE` is the API address **as the users' browsers reach it**. It is built into the bundle: rebuild the image when it changes.
+- The API must list the console's address in `api.cors_origins` (`CARDAGENT_API__CORS_ORIGINS='["http://<console-server>:8081"]'`), exactly as in the address bar, without a trailing `/`.
+- `serve` does not send the security headers (Content-Security-Policy, `X-Frame-Options`, …) that the earlier nginx image sent. Add them, and TLS, in the gateway or reverse proxy in front of the console.
 
-If a screen says **"The API address returned a web page instead of the card-agent API"**, the host serving the console is not forwarding `/v1`, `/health` and `/metrics` to the API (for example a plain static host). Use the image above, `npm run dev`, or set the API base URL explicitly.
+With Compose, from this repo: set `CARD_AGENT_API_URL` in `deploy/.env` and run `docker compose -f deploy/docker-compose.yml up -d --build` (settings are listed in that file).
 
-To serve the console from a different origin than the API instead, set the API base URL in the sign-in dialog and add the console origin to `api.cors_origins` on the server.
+API and console together, from ready-made images: `docs/DEPLOY_DOCKER.md` in card-agent-enterprise (branch `feature/docker-images`).
+
+If a screen says **"The API address returned a web page instead of the card-agent API"**, the console was built without the right `VITE_API_BASE`, or the API base URL in the sign-in dialog is wrong. The sign-in dialog can override the built-in address in that browser.
 
 ## Quality gates
 
@@ -152,7 +153,7 @@ src/auth/         connection.tsx — base URL, admin token storage, role detecti
 src/components/   app-shell (nav, health, Ctrl K palette) · pipeline (live trace, per-photo detail) · photos (per-photo panel, side badges) · card-editor (YAML / form / ROI editor) · reference-manager · review-panel · result-view · common · ui/ (shadcn/ui, Radix)
 src/lib/          card-schema.ts (zod mirror of registry/models.py, incl. sides) · pairing.ts (front/back file pairing) · format.ts · use-validation-stream.ts · use-save-card.ts
 src/pages/        overview, validate, review, runs, run-detail, cards, card-detail, card-new, registry, settings, ai, evaluations, evaluation-set, evaluation-detail, system
-deploy/           Dockerfile, nginx.conf.template
+deploy/           Dockerfile (Node), docker-compose.yml, nginx.conf.template (earlier image, not used by the Dockerfile)
 e2e/              console.e2e.mjs, two-sided.e2e.mjs (Playwright, real API)
 scripts/          seed_demo.py
 docs/             PLATFORM.md, screenshots/
