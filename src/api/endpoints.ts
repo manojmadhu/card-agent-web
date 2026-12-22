@@ -20,7 +20,7 @@ export function photoCount(p: CardPhotos) {
 /** Request parameters for the custom rules, by parameter name, as the caller sends them (text). */
 export type ExpectedSend = Record<string, string>
 
-function photoForm(p: CardPhotos, requestId?: string, expected?: ExpectedSend) {
+function photoForm(p: CardPhotos, requestId?: string, expected?: ExpectedSend, straighten?: boolean) {
   const f = new FormData()
   const name = (b: Blob, field: string, i = 0) => (b instanceof File ? b.name : `${field}${i ? i : ""}.jpg`)
   if (p.front) f.append("front", p.front, name(p.front, "front"))
@@ -29,6 +29,7 @@ function photoForm(p: CardPhotos, requestId?: string, expected?: ExpectedSend) {
   p.images?.forEach((b, i) => f.append("images", b, name(b, "images", i)))
   if (requestId) f.append("request_id", requestId)
   if (expected) for (const [k, v] of Object.entries(expected)) if (v.trim()) f.append(k, v.trim())
+  if (straighten !== undefined) f.append("straighten", String(straighten))   // this request only; else the setting
   return f
 }
 
@@ -42,15 +43,15 @@ export const api = {
     return api.validatePhotos({ image: image instanceof File ? image : new File([image], filename, { type: image.type }) }, opts)
   },
   /** One or two photos of one card (front/back/image/images). */
-  validatePhotos(photos: CardPhotos, opts: { requestId?: string; store?: boolean; expected?: ExpectedSend } = {}) {
-    return request<T.ValidationResult>("/v1/cards/validate", { method: "POST", body: photoForm(photos, opts.requestId, opts.expected), query: { store: opts.store ?? true }, timeoutMs: 120_000 })
+  validatePhotos(photos: CardPhotos, opts: { requestId?: string; store?: boolean; expected?: ExpectedSend; straighten?: boolean } = {}) {
+    return request<T.ValidationResult>("/v1/cards/validate", { method: "POST", body: photoForm(photos, opts.requestId, opts.expected, opts.straighten), query: { store: opts.store ?? true }, timeoutMs: 120_000 })
   },
   validateStream(
     photos: CardPhotos,
     onEvent: (event: string, data: unknown) => void,
-    opts: { requestId?: string; store?: boolean; mode?: "delta" | "snapshot"; signal?: AbortSignal; expected?: ExpectedSend } = {}
+    opts: { requestId?: string; store?: boolean; mode?: "delta" | "snapshot"; signal?: AbortSignal; expected?: ExpectedSend; straighten?: boolean } = {}
   ) {
-    return streamRequest("/v1/cards/validate/stream", photoForm(photos, opts.requestId, opts.expected), { store: opts.store ?? true, mode: opts.mode ?? "delta" }, onEvent, opts.signal)
+    return streamRequest("/v1/cards/validate/stream", photoForm(photos, opts.requestId, opts.expected, opts.straighten), { store: opts.store ?? true, mode: opts.mode ?? "delta" }, onEvent, opts.signal)
   },
   // ------------------------------------------------------------ custom rules (admin)
   customRules: () => request<T.CustomRulesView>("/v1/rules/custom"),

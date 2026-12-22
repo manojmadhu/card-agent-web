@@ -5,7 +5,7 @@ import { ArrowRight, ChevronDown } from "lucide-react"
 import type { StepState } from "@/api/types"
 import { api } from "@/api/endpoints"
 import { cn } from "@/lib/utils"
-import { rgbHex } from "@/lib/format"
+import { rgbHex, straightenLabel } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AuthImage, DecisionBadge, ScoreBar, StepIcon } from "@/components/common"
@@ -45,7 +45,8 @@ export function outcome(s: StepState): string {
     case "quality":
       return s.status === "fail" ? "retake" : "ok"
     case "normalise":
-      return d?.orientation ? `rotated ${d.orientation}°` : d?.card_detected === false ? "no edges" : "aligned"
+      return d?.orientation ? `rotated ${d.orientation}°` : d?.detector === "off" ? "straighten off" : d?.detector === "frame" ? "cropped photo"
+        : d?.card_detected === false ? "no edges" : "aligned"
     case "ocr":
       return d?.tokens ? `${d.tokens.length} tokens` : "done"
     case "embed":
@@ -209,7 +210,7 @@ function SingleStepDetail({ step }: { step: StepState }) {
     case "normalise":
       return (
         <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-          <Fact k="card detected" v={d.card_detected ? "yes" : "no — full frame used"} bad={d.card_detected === false} />
+          <Fact k="straightened" v={straightenLabel(d.detector, d.card_detected)} bad={d.detector === "none"} />
           <Fact k="detector" v={d.detector ?? "—"} />
           <Fact k="orientation" v={`${d.orientation ?? 0}°`} />
           <Fact k="output" v={`${d.size?.[0]}×${d.size?.[1]}`} />

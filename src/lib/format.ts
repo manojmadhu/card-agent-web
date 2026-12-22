@@ -70,3 +70,12 @@ export const rgbHex = (c?: number[] | null) => (c ? "#" + c.slice(0, 3).map((v) 
 export const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
 
 export const sideLabel = (s?: string | null) => (s === "back" ? "Back" : s === "front" ? "Front" : "—")
+
+/** How stage 2 handled the photo (quality.detector / the normalise step's detail.detector). */
+export function straightenLabel(detector?: string | null, detected?: boolean | null) {
+  if (detector === "off") return "off — photo used as taken"
+  if (detector === "frame") return "already cropped — whole photo used"
+  if (detected) return `yes (${detector ?? "outline"})`
+  if (detector === "none") return "no outline — whole photo used"
+  return "—"
+}

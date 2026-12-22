@@ -59,7 +59,10 @@ export interface QualityInfo {
   passed: boolean
   issues: string[]
   card_detected?: boolean | null
+  /** colour | edges (outline found, straightened), frame (already cropped to the card), none, off */
   detector?: string | null
+  /** straightening on for this photo (setting normalise.straighten or the request's straighten=) */
+  straighten?: boolean | null
   rotation?: number | null
   aligned_to_reference?: boolean | null
 }

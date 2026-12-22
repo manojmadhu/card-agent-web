@@ -25,7 +25,7 @@ import { api, photoCount, type CardPhotos } from "@/api/endpoints"
 import type { PhotoInfo, Side, ValidationResult } from "@/api/types"
 import { ParameterInputs } from "@/components/parameter-inputs"
 import { DEFAULT_PARAMETERS, filledCount, parameterProblem } from "@/lib/custom-rules"
-import { useCards, useCustomRules } from "@/api/queries"
+import { useCards, useCustomRules, useSettings } from "@/api/queries"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { useConnection } from "@/auth/connection"
 import { ms, reasonLabel } from "@/lib/format"
@@ -155,6 +155,9 @@ function SingleValidate() {
   const [requestId, setRequestId] = React.useState(newRequestId)
   const [store, setStore] = React.useState(true)
   const [expect, setExpect] = React.useState<Record<string, string>>({})
+  const [straighten, setStraighten] = React.useState<"setting" | "on" | "off">("setting")
+  const settings = useSettings()
+  const straightenSetting = settings.data?.effective?.normalise?.straighten as boolean | undefined
   const [selected, setSelected] = React.useState<string | null>(null)
   const [pinned, setPinned] = React.useState(false)
   const [askSide, setAskSide] = React.useState<Side | null>(null)
@@ -254,7 +257,8 @@ function SingleValidate() {
     const problem = parameterProblem(ruleParams, sent)
     if (problem) return toast.error(problem)
     const expected = Object.keys(sent).length ? sent : undefined
-    s.start(photos, { requestId: requestId.trim() || undefined, store, expected })
+    s.start(photos, { requestId: requestId.trim() || undefined, store, expected,
+                      straighten: straighten === "setting" ? undefined : straighten === "on" })
   }
 
   /** SIDE_REQUIRED: keep the photo already sent, as the side it was used as, and ask for the missing one. */
@@ -360,6 +364,22 @@ function SingleValidate() {
                 <p className="text-muted-foreground text-xs">Off = test only (<span className="font-mono">?store=false</span>): no history, no review queue.</p>
               </div>
               <Switch id="store" checked={store} onCheckedChange={setStore} />
+            </div>
+            <div className="space-y-2 rounded-lg border p-3" data-testid="straighten-choice">
+              <div>
+                <Label className="text-sm">Straighten the card</Label>
+                <p className="text-muted-foreground text-xs">
+                  Find the card's outline and correct the perspective. Off = the photo is used as taken (already cropped to the card).
+                  On or off is sent as <span className="font-mono">straighten=</span> for this request only.
+                </p>
+              </div>
+              <div role="radiogroup" aria-label="Straighten the card" className="bg-muted grid grid-cols-3 gap-0.5 rounded-md p-0.5">
+                {([["setting", `Setting${straightenSetting === undefined ? "" : straightenSetting ? " (on)" : " (off)"}`], ["on", "On"], ["off", "Off"]] as const).map(([v, label]) => (
+                  <button key={v} type="button" role="radio" aria-checked={straighten === v} data-testid={`straighten-${v}`}
+                          className={cn("rounded px-2 py-1 text-xs", straighten === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}
+                          onClick={() => setStraighten(v)}>{label}</button>
+                ))}
+              </div>
             </div>
             {s.running ? (
               <Button variant="outline" className="w-full" onClick={s.cancel}>

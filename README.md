@@ -103,6 +103,14 @@ An operator without the admin token can enter an API key in the sign-in dialog (
 | ![Rejection message in three languages](docs/screenshots/ai-fields/03-message.png) | ![Request settings](docs/screenshots/ai-fields/04-request-settings.png) |
 | ![Try OCR + AI](docs/screenshots/ai-fields/05-try-ocr.png) | ![Try the rejection message](docs/screenshots/ai-fields/06-try-message.png) |
 
+### Card straightening (API branch `feature/ai-field-layout`)
+
+Stage 2 finds the card's outline and corrects the perspective before the full-card OCR. **Decision settings → Normalise → straighten** switches it on or off for all traffic (`normalise.straighten`, default on). On **Validate a card**, *Straighten the card* (Setting / On / Off) overrides it for one request (`straighten=true|false`). Off = the photo is used as taken, for clients that send photos already cropped to the card. Results show it under *Straightened*: `yes (colour|edges)`, `already cropped — whole photo used`, `no outline — whole photo used` or `off — photo used as taken`; the *Normalise* stage says the same.
+
+| | | |
+|---|---|---|
+| ![Straightening setting](docs/screenshots/straighten/01-setting.png) | ![Off for one request](docs/screenshots/straighten/02-request-off.png) | ![Dark card on a dark screen, straightened and read](docs/screenshots/straighten/03-dark-card.png) |
+
 ## Production deployment
 
 ```bash
@@ -132,6 +140,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:tw
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delta npm run e2e:field-layout   # 11 steps: detect, drag, save, validate (field-layout server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 14 steps: rules by programme, parameters, rule dialog, copy, Validate inputs, test on a run
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 15 steps: OCR + AI on/off, request settings, Try it, card type when classification fails, rejection message in several languages (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples FAZAA_PHOTO=../card-agent-enterprise/tests/data/fazaa_sample_on_screen.jpg npm run e2e:straighten   # 8 steps: setting on/off, per-request override, a dark card on a dark screen
 ```
 
 ## Project layout

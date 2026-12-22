@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -35,6 +36,7 @@ const HELP: Record<string, string> = {
   "quality.max_glare": "Maximum share of blown-out pixels.",
   "quality.brightness_min": "Darkest acceptable mean brightness (0–1).",
   "quality.brightness_max": "Brightest acceptable mean brightness (0–1).",
+  "normalise.straighten": "Straighten the card: find its outline and correct the perspective. Off = photos used as taken (for clients that send photos already cropped to the card); only the alignment to a reference then corrects tilt. A request can override it with straighten=true|false.",
   "retrieval.shortlist_refs": "Stage 1: nearest reference images taken from the vector index.",
   "retrieval.max_verify_refs": "Stage 2: maximum references verified with ORB + RANSAC per request.",
   "retrieval.refs_per_variant_verify": "References verified per variant.",
@@ -49,6 +51,7 @@ const HELP: Record<string, string> = {
 const SECTION_TEXT: Record<string, string> = {
   scoring: "Identification and decision thresholds — the main automation-vs-risk trade-off.",
   quality: "The quality gate that asks for a retake.",
+  normalise: "Card straightening (stage 2), before the full-card OCR.",
   retrieval: "Reference search and geometric verification.",
   embedder: "Visual matcher.",
 }
@@ -145,7 +148,12 @@ export default function SettingsPage() {
                       </Tooltip>
                     )}
                   </div>
-                  {typeof v === "object" && v !== null ? (
+                  {typeof def === "boolean" ? (
+                    <div className="flex items-center gap-2">
+                      <Switch id={`${sec}.${k}`} aria-label={`${sec}.${k}`} checked={v === true} onCheckedChange={(nv) => setVal(sec, k, nv)} disabled={!isAdmin} />
+                      <Label htmlFor={`${sec}.${k}`} className="text-sm">{v ? "On" : "Off"}</Label>
+                    </div>
+                  ) : typeof v === "object" && v !== null ? (
                     <WeightsEditor value={v as Record<string, number>} onChange={(nv) => setVal(sec, k, nv)} disabled={!isAdmin} />
                   ) : (
                     <Input aria-label={`${sec}.${k}`} type="number" step={Number.isInteger(def) ? 1 : 0.01} value={String(v)} onChange={(e) => setVal(sec, k, e.target.value === "" ? "" : Number(e.target.value))} disabled={!isAdmin} className="tabular h-8 w-40" />

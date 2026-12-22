@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { DecisionBadge, Kv, ScoreBar, StepIcon } from "@/components/common"
 import { RulesList } from "@/components/pipeline"
-import { maskValue, ms, reasonLabel } from "@/lib/format"
+import { maskValue, ms, reasonLabel, straightenLabel } from "@/lib/format"
 import { useConnection } from "@/auth/connection"
 import { useCards } from "@/api/queries"
 import { cn } from "@/lib/utils"
@@ -209,7 +209,7 @@ export function ResultDetails({ r, runId }: { r: ValidationResult; runId?: strin
               <Kv k="Sharpness" v={r.quality.blur} />
               <Kv k="Brightness" v={r.quality.brightness} />
               <Kv k="Glare" v={`${(r.quality.glare_ratio * 100).toFixed(1)}%`} />
-              <Kv k="Card detected" v={r.quality.card_detected == null ? "—" : r.quality.card_detected ? `yes (${r.quality.detector})` : "no"} />
+              <Kv k="Straightened" v={straightenLabel(r.quality.detector, r.quality.card_detected)} />
               <Kv k="Rotation" v={`${r.quality.rotation ?? 0}°`} />
               <Kv k="Aligned" v={r.quality.aligned_to_reference ? "yes" : "no"} />
             </div>

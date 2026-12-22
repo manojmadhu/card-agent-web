@@ -353,3 +353,17 @@ Settings in `/v1/ai/config`: `fields_enabled`, `fields_card_type`, `fields_min_c
 **Verification.** `npm run e2e:ai-fields` (15 steps, live API + Chrome + a fake OpenAI-compatible server on 127.0.0.1 that answers from the prompt): both cards off and not switchable without a connection; a rejected card has a message built from the reasons; connection saved with AI classification off, OCR + AI on; options saved and shown after reload; OCR + AI request settings changed and saved; Try it reads fields and names the card type with those settings (system message, temperature, seed, model override in the request sent; no run stored); recommended settings put back; fields the boxes read are not sent; with classification made to fail, the card type comes from OCR + AI and the card goes to REVIEW with `AI_CARD_TYPE`; Arabic added and made the main language: built-in Arabic and English without AI, right to left, tabs; Urdu added and the AI on: Try it gives 3 of 3 languages, the result has all three; switched off = no AI call, message from the reasons; reset; no page errors. The custom-rules (14), two-sided (19), field-layout (11) and console (23) suites pass unchanged.
 
 ![OCR + AI](screenshots/ai-fields/01-settings.png)
+
+## 15. Card straightening (API `feature/ai-field-layout`, docs/API.md §1 and §5 there)
+
+**What.** Stage 2 (normalise) finds the card's outline and warps it to 1012 × 638. An outline must look like a card (card proportions, corners near 90°, opposite sides of similar length, 10–98.5 % of the photo, not touching its border); faint edges (a dark card on a dark background) are searched only when the normal levels find nothing; a photo already cropped to the card is used whole even when a panel printed on it looks like a card; a portrait photo without an outline is turned to landscape, never squashed. Setting `normalise.straighten` (tunable, default `true`); per request `straighten=true|false` (form field or query parameter) overrides it. Result: `quality.straighten`, `quality.detector` (`colour`, `edges`, `frame`, `none`, `off`), `quality.card_detected` (`null` when off).
+
+**Console.**
+- `src/pages/settings.tsx`: boolean tunable keys render as a switch (Normalise → `straighten`), with help text.
+- `src/pages/validate.tsx`: *Straighten the card* — Setting (shows on/off from `/v1/settings`) / On / Off; On or Off is sent as `straighten`. `api.validatePhotos` / `validateStream` take `straighten`.
+- `result-view.tsx`: *Straightened* (`lib/format.ts` `straightenLabel`); `pipeline.tsx`: the Normalise stage's label and facts.
+- Types: `QualityInfo.straighten`, comment on `detector` values (optional: older servers keep working).
+
+**Verification.** `npm run e2e:straighten` (8 steps, live API + Chrome): the switch is on by default; Validate with the setting straightens (`colour`); Off for one request uses the photo as taken and the Normalise stage says so, setting unchanged; setting switched off and applied; Validate then uses it, and On for one request overrides it; a dark card on a dark screen (`FAZAA_PHOTO`, from the API repo's tests) is outlined by the faint-edge search and the OCR reads the name and number; reset; no page errors. The console (23), ai-fields (15), custom-rules (14), two-sided (19) and field-layout (11) suites pass unchanged.
+
+![Straightening setting](screenshots/straighten/01-setting.png)

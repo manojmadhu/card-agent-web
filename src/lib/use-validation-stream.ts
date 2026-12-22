@@ -44,7 +44,7 @@ export function useValidationStream() {
   const [state, setState] = React.useState<StreamState>({ steps: pendingSteps(), photos: [], running: false })
   const ctl = React.useRef<AbortController | null>(null)
 
-  const start = React.useCallback(async (photos: CardPhotos, opts: { requestId?: string; store?: boolean; expected?: ExpectedSend }) => {
+  const start = React.useCallback(async (photos: CardPhotos, opts: { requestId?: string; store?: boolean; expected?: ExpectedSend; straighten?: boolean }) => {
     ctl.current?.abort()
     const ac = new AbortController()
     ctl.current = ac
