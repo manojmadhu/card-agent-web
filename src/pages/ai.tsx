@@ -1,4 +1,4 @@
-// Admin: AI classification (switchable, connection + how its answer is used), OCR + AI and rejection messages
+// Admin: AI classification (switchable, connection + how its answer is used), OCR + AI and result messages
 // (switchable, same connection) and API keys for validation.
 // Server: /v1/ai/config, /v1/ai/test, /v1/access (docs/API.md §9, docs/AI_CLASSIFICATION.md).
 import * as React from "react"
@@ -39,7 +39,7 @@ export default function AiPage() {
     <div className="space-y-6">
       <PageHeader
         title="AI & API keys"
-        description="Optional AI classification, OCR + AI and rejection messages from a self-hosted model, and the API keys clients need for validation. Changes apply on every server within 5 seconds, without a restart."
+        description="Optional AI classification, OCR + AI and result messages from a self-hosted model, and the API keys clients need for validation. Changes apply on every server within 5 seconds, without a restart."
       />
       <AiCard />
       <AiFieldsCard />
@@ -225,7 +225,7 @@ function AiForm({ view }: { view: AiConfigView }) {
         </div>
       </CardFooter>
       <ConfirmDialog open={reset} onOpenChange={setReset} destructive title="Reset the AI settings?"
-        description="Switches every AI feature off (classification, OCR + AI, rejection messages) and removes the endpoint, model and secret key."
+        description="Switches every AI feature off (classification, OCR + AI, result messages) and removes the endpoint, model and secret key."
         confirmLabel="Reset"
         onConfirm={async () => {
           apply(await api.resetAiConfig())
@@ -413,15 +413,15 @@ function MessageCard({ view }: { view: AiConfigView }) {
   return (
     <Card data-testid="ai-message-card">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><MessageSquareText className="size-5" /> Rejection message {featureBadge(saved.message_enabled, view.message_active, view.circuit_open)}</CardTitle>
+        <CardTitle className="flex items-center gap-2"><MessageSquareText className="size-5" /> Result message {featureBadge(saved.message_enabled, view.message_active, view.circuit_open)}</CardTitle>
         <CardDescription>
-          Every rejected card gets a <span className="font-mono">message</span>: one text for the person who sent it, from all the reasons (glare, low resolution, back side missing, failed custom rules …). On: the model writes it from the reasons. Off, or if the model does not answer: it is built from the reasons.
+          Every result with a reason gets a <span className="font-mono">message</span> (rejected, sent to review, …): one text for the person who sent the card, from all the reasons (glare, low resolution, back side missing, failed custom rules …), worded for the status. On: the model writes it from the reasons and the status. Off, or if the model does not answer: it is built from the reasons.
         </CardDescription>
         <CardAction className="flex items-center gap-2">
           <Label htmlFor="ai-message-enabled" className="text-sm">AI writes it</Label>
           <Switch id="ai-message-enabled" checked={saved.message_enabled} disabled={busy !== null || (!saved.message_enabled && !configured)}
-                  aria-label="AI rejection message enabled"
-                  onCheckedChange={(on) => run("toggle", { message_enabled: on }, on ? "AI rejection messages switched on" : "AI rejection messages switched off")} />
+                  aria-label="AI result message enabled"
+                  onCheckedChange={(on) => run("toggle", { message_enabled: on }, on ? "AI result messages switched on" : "AI result messages switched off")} />
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -449,7 +449,7 @@ function MessageCard({ view }: { view: AiConfigView }) {
           <Button variant="outline" disabled={!configured} onClick={() => setTrying(true)}><FlaskConical /> Try it…</Button>
           <span className="flex-1" />
           {dirty && <Button variant="ghost" onClick={() => { setReq(saved.message_request); setResetKey((n) => n + 1) }} disabled={busy !== null}>Discard</Button>}
-          <Button onClick={() => run("save", { message_request: req }, "Rejection message saved")} disabled={busy !== null || !dirty}>
+          <Button onClick={() => run("save", { message_request: req }, "Result message saved")} disabled={busy !== null || !dirty}>
             {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
           </Button>
         </CardFooter>

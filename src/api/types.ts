@@ -201,6 +201,7 @@ export interface AiTryCardType extends AiTryBase {
   why: string | null
 }
 export interface AiTryMessage extends AiTryBase {
+  status?: "REJECT" | "REVIEW" | "ACCEPT"
   message: string
   message_lang: string
   messages: Record<string, string>
@@ -250,7 +251,7 @@ export interface AiConfigView {
   config: AiConfig
   active: boolean
   fields_active?: boolean // OCR + AI is working on this server (older servers: absent)
-  message_active?: boolean // AI rejection messages are working on this server
+  message_active?: boolean // AI result messages are working on this server
   recommended?: { ocr_ai_request: OcrAiRequest; message_request: MessageRequest }
   recommended_instructions?: { fields: string; card_type: string; message: string }
   fixed_prompt?: { fields: string; card_type: string; message: string }

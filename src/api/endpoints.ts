@@ -145,7 +145,7 @@ export const api = {
     request<T.AiTryFields>("/v1/ai/try/fields", { method: "POST", json: body, timeoutMs: 150_000 }),
   tryAiCardType: (body: { ocr_text: string; settings?: Partial<T.OcrAiRequest> }) =>
     request<T.AiTryCardType>("/v1/ai/try/card-type", { method: "POST", json: body, timeoutMs: 150_000 }),
-  tryAiMessage: (body: { reasons: string[]; languages?: string[]; settings?: Partial<T.MessageRequest> }) =>
+  tryAiMessage: (body: { reasons: string[]; status?: "REJECT" | "REVIEW" | "ACCEPT"; languages?: string[]; settings?: Partial<T.MessageRequest> }) =>
     request<T.AiTryMessage>("/v1/ai/try/message", { method: "POST", json: body, timeoutMs: 150_000 }),
   access: () => request<T.AccessView>("/v1/access"),
   setRequireApiKey: (required: boolean) => request<T.AccessView>("/v1/access", { method: "PATCH", json: { require_api_key: required } }),

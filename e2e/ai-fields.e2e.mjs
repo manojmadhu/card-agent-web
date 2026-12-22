@@ -1,4 +1,4 @@
-// End-to-end test for OCR + AI and rejection messages (API feature/ai-field-layout, /v1/ai/config).
+// End-to-end test for OCR + AI and result messages (API feature/ai-field-layout, /v1/ai/config).
 //
 //   CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=./samples AI_ENDPOINT=http://127.0.0.1:8099/v1 \
 //   CHROME=/usr/bin/google-chrome node e2e/ai-fields.e2e.mjs
@@ -201,6 +201,13 @@ await step("classification fails: the card type comes from OCR + AI and the card
     if (!note.includes("ae.alpha") || !note.includes("sent to review")) throw new Error(note)
     const r = await lastRun()
     if (r.card?.family !== "ae.alpha" || r.status !== "REVIEW" || !r.reasons.includes("AI_CARD_TYPE")) throw new Error(JSON.stringify([r.card, r.reasons]))
+    // a REVIEW with a reason has a message too, worded for review
+    const m = await page.getByTestId("result-message").innerText()
+    if (!m.includes("The card needs a manual check: some card details need to be confirmed")) throw new Error(m)
+    if (r.message_source !== "reasons" || !r.message?.startsWith("The card needs a manual check")) throw new Error(r.message)
+    await page.getByTestId("result-message").evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await page.waitForTimeout(300)
+    await shot("08-review-message", false)
     await page.getByTestId("ai-fields-note").scrollIntoViewIfNeeded()
     await shot("02-card-type-by-ai")
   } finally {
@@ -215,7 +222,7 @@ await step("message languages: add Arabic, make it the main language, built-in t
   await page.getByTestId("msg-lang-ar").waitFor()
   await page.getByLabel("Make Arabic the main language").click()
   await page.getByTestId("ai-message-card").getByRole("button", { name: /^Save$/ }).click()
-  await waitText("Rejection message saved")
+  await waitText("Result message saved")
   const m = (await api("GET", "/ai/config")).body.config.message_request
   if (JSON.stringify(m.languages) !== '["ar","en"]') throw new Error(JSON.stringify(m.languages))
   await validateSample("blurry.jpg")
@@ -228,14 +235,14 @@ await step("message languages: add Arabic, make it the main language, built-in t
   if (r.message_lang !== "ar" || r.message_source !== "reasons" || Object.keys(r.messages).sort().join() !== "ar,en") throw new Error(JSON.stringify(r.messages))
 })
 
-await step("rejection message written by the AI, in every language; Try it", async () => {
+await step("result message written by the AI, in every language; Try it for a reject and a review", async () => {
   await go("/ai")
   await page.locator("#msg-add-lang").click()
   await page.getByRole("option", { name: /^Urdu/ }).click()
   await page.getByTestId("ai-message-card").getByRole("button", { name: /^Save$/ }).click()
-  await waitText("Rejection message saved")
+  await waitText("Result message saved")
   await page.locator("#ai-message-enabled").click()
-  await waitText("AI rejection messages switched on")
+  await waitText("AI result messages switched on")
   await shot("03-message-card", false)
   await page.getByTestId("ai-message-card").getByRole("button", { name: /Try it/ }).click()
   await page.getByTestId("try-message-dialog").getByRole("button", { name: /Send request/ }).click()
@@ -244,6 +251,13 @@ await step("rejection message written by the AI, in every language; Try it", asy
   if (!t.includes("3 of 3 languages would be used") || !t.includes("رسالة تجريبية") || !t.includes("آزمائشی")) throw new Error(t)
   if ((await page.getByTestId("try-msg-ur").locator("p").getAttribute("dir")) !== "rtl") throw new Error("urdu rtl")
   await shot("07-try-message", false)
+  await page.getByTestId("try-status-REVIEW").click()                 // the same for a card sent to review
+  await page.getByTestId("try-message-dialog").getByRole("button", { name: /Send request/ }).click()
+  await page.getByTestId("try-message-result").waitFor()
+  await page.getByTestId("try-message-dialog").getByTestId("try-request").locator("summary").click()
+  const req = await page.getByTestId("try-message-dialog").getByTestId("try-request").innerText()
+  if (!req.includes("Decision: REVIEW") || !req.includes("AMBIGUOUS_CARD_TYPE")) throw new Error(req)
+  if (!(await page.getByTestId("try-msg-builtin").innerText()).includes("The card needs a manual check")) throw new Error("built-in review text")
   await page.getByTestId("try-message-dialog").getByRole("button", { name: /^Close$/ }).last().click()
   await validateSample("blurry.jpg")
   await waitText("Card rejected")
@@ -261,7 +275,7 @@ await step("switched off: no AI call, no note, message from the reasons", async 
   await page.locator("#ai-fields-enabled").click()
   await waitText("OCR + AI switched off")
   await page.locator("#ai-message-enabled").click()
-  await waitText("AI rejection messages switched off")
+  await waitText("AI result messages switched off")
   await validateSample()
   if ((await lastRun()).ai_fields) throw new Error("ai_fields while off")
   if (await page.getByTestId("ai-fields-note").count()) throw new Error("note shown while off")

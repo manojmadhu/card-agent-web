@@ -1,4 +1,4 @@
-// Request settings for OCR + AI and the rejection message, the message's languages, and the Try it dialogs.
+// Request settings for OCR + AI and the result message, the message's languages, and the Try it dialogs.
 // Server: /v1/ai/config (ocr_ai_request, message_request), /v1/ai/try/* (docs/AI_CLASSIFICATION.md).
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
@@ -151,7 +151,7 @@ export function RequestSettings({ section, value, onChange, view }: {
   )
 }
 
-/** Languages, tone, length and next step of the rejection message. */
+/** Languages, tone, length and next step of the result message. */
 export function MessageOptions({ value, onChange, languages }: { value: MessageRequest; onChange: (v: MessageRequest) => void; languages: AiLanguage[] }) {
   const set = <K extends keyof MessageRequest>(k: K, v: MessageRequest[K]) => onChange({ ...value, [k]: v })
   const byCode = Object.fromEntries(languages.map((l) => [l.code, l]))
@@ -360,23 +360,25 @@ export function TryOcrDialog({ settings, onClose }: { settings: OcrAiRequest; on
 }
 
 const COMMON_REASONS = ["GLARE", "LOW_RESOLUTION", "IMAGE_BLURRY", "SIDE_REQUIRED:back", "CARD_EXPIRED", "UNKNOWN_CARD_TYPE", "INVALID_CARD_TYPE"]
+const REVIEW_REASONS = ["AMBIGUOUS_CARD_TYPE", "AMBIGUOUS_VARIANT", "LOW_CONFIDENCE:card_number", "SIDES_MISMATCH", "AI_CARD_TYPE", "AI_ASSISTED"]
 
-/** Try the rejection message for some reasons. Nothing is stored. */
+/** Try the result message for some reasons and a status. Nothing is stored. */
 export function TryMessageDialog({ settings, languages, onClose }: { settings: MessageRequest; languages: AiLanguage[]; onClose: () => void }) {
+  const [status, setStatus] = React.useState<"REJECT" | "REVIEW">("REJECT")
   const [picked, setPicked] = React.useState<string[]>(["GLARE", "SIDE_REQUIRED:back"])
   const [extra, setExtra] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [out, setOut] = React.useState<AiTryMessage | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const byCode = Object.fromEntries(languages.map((l) => [l.code, l]))
-  const all = [...new Set([...COMMON_REASONS, ...picked])]
+  const all = [...new Set([...(status === "REVIEW" ? REVIEW_REASONS : COMMON_REASONS), ...picked])]
   const toggle = (r: string) => setPicked(picked.includes(r) ? picked.filter((x) => x !== r) : [...picked, r])
 
   const send = async () => {
     setBusy(true)
     setError(null)
     try {
-      setOut(await api.tryAiMessage({ reasons: picked, settings }))
+      setOut(await api.tryAiMessage({ reasons: picked, status, settings }))
     } catch (e) {
       setError(errText(e))
     } finally {
@@ -387,9 +389,23 @@ export function TryMessageDialog({ settings, languages, onClose }: { settings: M
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl" data-testid="try-message-dialog">
         <DialogHeader>
-          <DialogTitle>Try the rejection message</DialogTitle>
-          <DialogDescription>Pick reasons as a rejected card would have them. Uses the settings on the card, saved or not. Nothing is stored.</DialogDescription>
+          <DialogTitle>Try the result message</DialogTitle>
+          <DialogDescription>Pick a status and the reasons a card would have. Uses the settings on the card, saved or not. Nothing is stored.</DialogDescription>
         </DialogHeader>
+        <div className="space-y-2">
+          <span className="text-sm font-medium">Status</span>
+          <div role="radiogroup" aria-label="Status" className="bg-muted inline-flex gap-0.5 rounded-md p-0.5">
+            {([["REJECT", "Rejected"], ["REVIEW", "Sent to review"]] as const).map(([v, label]) => (
+              <button key={v} type="button" role="radio" aria-checked={status === v} data-testid={`try-status-${v}`}
+                      className={cn("rounded px-3 py-1 text-xs", status === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}
+                      onClick={() => {
+                        setStatus(v)
+                        setPicked(v === "REVIEW" ? ["AMBIGUOUS_CARD_TYPE"] : ["GLARE", "SIDE_REQUIRED:back"])
+                        setOut(null)
+                      }}>{label}</button>
+            ))}
+          </div>
+        </div>
         <div className="space-y-2">
           <span className="text-sm font-medium">Reasons</span>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Reasons">
