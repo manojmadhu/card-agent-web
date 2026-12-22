@@ -97,6 +97,8 @@ export interface ValidationResult {
   ai?: AiInfo | null // 2.2: null / absent while AI classification is off
   ai_fields?: AiFieldsInfo | null // null / absent while OCR + AI is off
   message?: string | null // REJECT: one text from all the reasons
+  message_lang?: string | null // the language of `message`
+  messages?: Record<string, string> | null // REJECT: the message in every language available
   message_source?: "ai" | "reasons" | null
   custom_rules?: CustomRulesInfo | null // checked after the pipeline (docs/CUSTOM_RULES.md); null = none applied
 }
@@ -144,6 +146,66 @@ export interface AiFieldsInfo {
   card_type?: AiCardTypeInfo | null
 }
 
+/** Request settings shared by both sections (null = not sent / the connection's model / recommended text). */
+interface AiRequestCommon {
+  model: string | null
+  temperature: number
+  top_p: number
+  top_k: number | null
+  seed: number | null
+  json_mode: boolean
+  timeout_s: number
+}
+export interface OcrAiRequest extends AiRequestCommon {
+  max_tokens_fields: number
+  max_tokens_card_type: number
+  instructions_fields: string | null
+  instructions_card_type: string | null
+}
+export interface MessageRequest extends AiRequestCommon {
+  max_tokens: number
+  instructions: string | null
+  languages: string[] // the first is the main language
+  tone: "formal" | "friendly"
+  max_chars: number
+  next_step: boolean
+}
+export interface AiLanguage {
+  code: string
+  name: string
+  native: string
+  rtl: boolean
+  builtin: boolean // a built-in text exists (works without AI)
+}
+
+/** One Try it request: what was sent (never the key) and what came back. */
+export interface AiTryBase {
+  request?: { url: string; body: Record<string, unknown> } | null
+  raw?: string | null
+  ms?: number
+  error?: string | null
+}
+export interface AiTryFields extends AiTryBase {
+  status: string
+  fields: { name: string; value: unknown; confidence: unknown; used: boolean; result: string | null; why: string | null }[]
+}
+export interface AiTryCardType extends AiTryBase {
+  status: string
+  family: string | null
+  confidence: number
+  used: boolean
+  answered: unknown
+  why: string | null
+}
+export interface AiTryMessage extends AiTryBase {
+  message: string
+  message_lang: string
+  messages: Record<string, string>
+  message_source: "ai" | "reasons"
+  ai: { called: boolean; status: string; used: string[]; rejected: Record<string, string>; ms?: number; error?: string | null }
+  from_reasons: Record<string, string>
+}
+
 export interface AiConfig {
   enabled: boolean
   provider: AiProvider
@@ -165,6 +227,8 @@ export interface AiConfig {
   fields_card_type: boolean
   // REJECT message written by the model
   message_enabled: boolean
+  ocr_ai_request?: OcrAiRequest // older servers: absent
+  message_request?: MessageRequest
   api_key_set: boolean
   api_key_hint: string | null
   ready: boolean
@@ -173,13 +237,21 @@ export interface AiConfig {
 }
 
 /** PATCH body: any subset; api_key "" clears the key, leaving it out keeps it. */
-export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready" | "fields_ready" | "message_ready">> & { api_key?: string }
+export type AiConfigPatch = Partial<Omit<AiConfig, "api_key_set" | "api_key_hint" | "ready" | "fields_ready" | "message_ready" | "ocr_ai_request" | "message_request">> & {
+  api_key?: string
+  ocr_ai_request?: Partial<OcrAiRequest> | null
+  message_request?: Partial<MessageRequest> | null
+}
 
 export interface AiConfigView {
   config: AiConfig
   active: boolean
   fields_active?: boolean // OCR + AI is working on this server (older servers: absent)
   message_active?: boolean // AI rejection messages are working on this server
+  recommended?: { ocr_ai_request: OcrAiRequest; message_request: MessageRequest }
+  recommended_instructions?: { fields: string; card_type: string; message: string }
+  fixed_prompt?: { fields: string; card_type: string; message: string }
+  languages?: AiLanguage[]
   circuit_open: boolean
   updated_at: string | null
   allow_public_endpoints: boolean

@@ -91,7 +91,8 @@ python3 scripts/seed_demo.py --enterprise ../card-agent-enterprise --token dev-a
 
 - **AI classification.** Switch it on or off. Set the self-hosted model's endpoint, model name and secret key; the key is write-only and only its last 4 characters are shown. Set the mode (tie-break or weighted signal) and thresholds. **Test connection** checks the form as typed, before saving. Validation results show what the AI did, under *Programme candidates*.
 - **OCR + AI** (API branch `feature/ai-field-layout`). Its own switch, on the same connection (AI classification can stay off); only OCR text is sent. Added on top of the pipeline: fields the marked field box could not read are read by the model from the full-card OCR text, in the field's format (checked against the format, a minimum confidence and, by default, the OCR text); when classification cannot recognise the card, the model names the card type from the OCR text and the card goes to review (`AI_CARD_TYPE`). Results show *AI from OCR text* as the field source and a note under *Extracted fields*.
-- **Rejection message.** Every REJECT result has a `message` built from all its reasons, shown under the decision. Switch *AI writes it* on and the model writes it from the reasons instead.
+- **Rejection message.** Every REJECT result has a `message` built from all its reasons, shown under the decision. Switch *AI writes it* on and the model writes it from the reasons instead. Up to 5 languages, the first is the main one (`message`); all are in `messages` and shown as tabs, right to left for Arabic and Urdu. English and Arabic are built in without AI; other languages need the model. A caller can ask for others with `message_lang=ar` (or `ar,en`). Tone, maximum length and "say what to do next" are set on the card.
+- **Request settings** (OCR + AI and Rejection message, each its own): model override, temperature, top_p, top_k, seed, max tokens, JSON mode, timeout and the instructions (system prompt), with the part the server always adds shown read-only. *Recommended settings* fills in the recommended values; *Try it…* sends one request with the settings on the card, saved or not, and shows the answer, how it would be used, the request sent and the raw answer. Nothing is stored.
 - **API keys for validation.** Create a key (shown once), revoke it, and switch "Require a key" on or off.
 
 An operator without the admin token can enter an API key in the sign-in dialog (*API key, validation only*). It is sent as `X-API-Key`. Server side: card-agent-enterprise `docs/AI_CLASSIFICATION.md` and `docs/API.md` §9.
@@ -99,7 +100,8 @@ An operator without the admin token can enter an API key in the sign-in dialog (
 | | |
 |---|---|
 | ![OCR + AI settings](docs/screenshots/ai-fields/01-settings.png) | ![Card type by OCR + AI in a result](docs/screenshots/ai-fields/02-result.png) |
-| ![Rejection message](docs/screenshots/ai-fields/03-message.png) | |
+| ![Rejection message in three languages](docs/screenshots/ai-fields/03-message.png) | ![Request settings](docs/screenshots/ai-fields/04-request-settings.png) |
+| ![Try OCR + AI](docs/screenshots/ai-fields/05-try-ocr.png) | ![Try the rejection message](docs/screenshots/ai-fields/06-try-message.png) |
 
 ## Production deployment
 
@@ -129,7 +131,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e   
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:two-sided   # 16 two-sided steps (2.1 server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delta npm run e2e:field-layout   # 11 steps: detect, drag, save, validate (field-layout server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 14 steps: rules by programme, parameters, rule dialog, copy, Validate inputs, test on a run
-CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 11 steps: OCR + AI on/off, card type when classification fails, rejection message (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 15 steps: OCR + AI on/off, request settings, Try it, card type when classification fails, rejection message in several languages (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
 ```
 
 ## Project layout

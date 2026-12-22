@@ -2,7 +2,7 @@
 // (switchable, same connection) and API keys for validation.
 // Server: /v1/ai/config, /v1/ai/test, /v1/access (docs/API.md §9, docs/AI_CLASSIFICATION.md).
 import * as React from "react"
-import { Bot, CheckCircle2, KeyRound, MessageSquareText, ScanText, Loader2, Plug, Plus, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react"
+import { Bot, CheckCircle2, FlaskConical, KeyRound, MessageSquareText, ScanText, Loader2, Plug, Plus, RotateCcw, Save, ShieldCheck, Trash2, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -18,7 +18,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { AdminRequired, ConfirmDialog, CopyButton, ErrorState, LoadingRows, PageHeader } from "@/components/common"
 import { qk, useAccess, useAiConfig } from "@/api/queries"
 import { api } from "@/api/endpoints"
-import type { AccessView, AiConfig, AiConfigPatch, AiConfigView, AiTestResult, ApiKeyCreated } from "@/api/types"
+import type { AccessView, AiConfig, AiConfigPatch, AiConfigView, AiTestResult, ApiKeyCreated, MessageRequest, OcrAiRequest } from "@/api/types"
+import { MessageOptions, RequestSettings, TryMessageDialog, TryOcrDialog } from "@/components/ai-request"
 import { useConnection } from "@/auth/connection"
 import { relTime } from "@/lib/format"
 
@@ -283,8 +284,8 @@ function AiFieldsCard() {
   if (q.isLoading || q.error || !q.data) return null                 // the classification card shows the state
   return (
     <>
-      <AiFieldsForm key={q.data.updated_at ?? "defaults"} view={q.data} />
-      <MessageCard view={q.data} />
+      <AiFieldsForm key={`f-${q.data.updated_at ?? "defaults"}`} view={q.data} />
+      <MessageCard key={`m-${q.data.updated_at ?? "defaults"}`} view={q.data} />
     </>
   )
 }
@@ -336,10 +337,18 @@ function AiFieldsForm({ view }: { view: AiConfigView }) {
   const saved = view.config
   const { busy, run } = useAiPatch()
   const [form, setForm] = React.useState<FieldsForm>(() => pickFields(saved))
+  const [req, setReq] = React.useState<OcrAiRequest | undefined>(saved.ocr_ai_request)
+  const [resetKey, setResetKey] = React.useState(0)
+  const [trying, setTrying] = React.useState(false)
   const configured = !!(saved.endpoint && saved.model)
-  const patch: AiConfigPatch = Object.fromEntries(FIELDS_KEYS.filter((k) => form[k] !== saved[k]).map((k) => [k, form[k]]))
+  const reqDirty = JSON.stringify(req) !== JSON.stringify(saved.ocr_ai_request)
+  const patch: AiConfigPatch = {
+    ...Object.fromEntries(FIELDS_KEYS.filter((k) => form[k] !== saved[k]).map((k) => [k, form[k]])),
+    ...(reqDirty && req ? { ocr_ai_request: req } : {}),
+  }
   const dirty = Object.keys(patch).length > 0
   const set = <K extends keyof FieldsForm>(k: K, v: FieldsForm[K]) => setForm({ ...form, [k]: v })
+  const discard = () => { setForm(pickFields(saved)); setReq(saved.ocr_ai_request); setResetKey((n) => n + 1) }
 
   return (
     <Card data-testid="ai-fields-card">
@@ -369,13 +378,25 @@ function AiFieldsForm({ view }: { view: AiConfigView }) {
           <FieldsToggle label="Send AI-read fields to review" k="fields_review" form={form} set={set}
                         help="A field filled or replaced by the AI adds reason AI_FIELDS (status REVIEW)." />
         </section>
+        {req && <RequestSettings key={resetKey} section="ocr" value={req} onChange={(v) => setReq(v as OcrAiRequest)} view={view} />}
       </CardContent>
-      <CardFooter className="flex justify-end gap-2">
-        {dirty && <Button variant="ghost" onClick={() => setForm(pickFields(saved))} disabled={busy !== null}>Discard</Button>}
-        <Button onClick={async () => { const v = await run("save", patch, "OCR + AI saved"); if (v) setForm(pickFields(v.config)) }} disabled={busy !== null || !dirty}>
+      <CardFooter className="flex flex-wrap gap-2">
+        {req && view.recommended && (
+          <>
+            <Button variant="outline" disabled={busy !== null}
+                    onClick={() => { setReq(view.recommended!.ocr_ai_request); setResetKey((n) => n + 1); toast.info("Recommended request settings filled in: Save to keep them") }}>
+              <RotateCcw /> Recommended settings
+            </Button>
+            <Button variant="outline" disabled={!configured} onClick={() => setTrying(true)}><FlaskConical /> Try it…</Button>
+          </>
+        )}
+        <span className="flex-1" />
+        {dirty && <Button variant="ghost" onClick={discard} disabled={busy !== null}>Discard</Button>}
+        <Button onClick={() => run("save", patch, "OCR + AI saved")} disabled={busy !== null || !dirty}>
           {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
         </Button>
       </CardFooter>
+      {trying && req && <TryOcrDialog settings={req} onClose={() => setTrying(false)} />}
     </Card>
   )
 }
@@ -384,6 +405,11 @@ function MessageCard({ view }: { view: AiConfigView }) {
   const saved = view.config
   const { busy, run } = useAiPatch()
   const configured = !!(saved.endpoint && saved.model)
+  const [req, setReq] = React.useState<MessageRequest | undefined>(saved.message_request)
+  const [resetKey, setResetKey] = React.useState(0)
+  const [trying, setTrying] = React.useState(false)
+  const dirty = JSON.stringify(req) !== JSON.stringify(saved.message_request)
+  const languages = view.languages ?? []
   return (
     <Card data-testid="ai-message-card">
       <CardHeader>
@@ -398,9 +424,37 @@ function MessageCard({ view }: { view: AiConfigView }) {
                   onCheckedChange={(on) => run("toggle", { message_enabled: on }, on ? "AI rejection messages switched on" : "AI rejection messages switched off")} />
         </CardAction>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         <ConnectionNote saved={saved} testid="ai-message-connection" />
+        {req && (
+          <>
+            <MessageOptions value={req} onChange={setReq} languages={languages} />
+            <RequestSettings key={resetKey} section="message" value={req} onChange={(v) => setReq(v as MessageRequest)} view={view} />
+          </>
+        )}
       </CardContent>
+      {req && (
+        <CardFooter className="flex flex-wrap gap-2">
+          {view.recommended && (
+            <Button variant="outline" disabled={busy !== null}
+                    onClick={() => {
+                      const r = view.recommended!.message_request
+                      setReq({ ...r, languages: req.languages, tone: req.tone, max_chars: req.max_chars, next_step: req.next_step })
+                      setResetKey((n) => n + 1)
+                      toast.info("Recommended request settings filled in (languages and wording kept): Save to keep them")
+                    }}>
+              <RotateCcw /> Recommended settings
+            </Button>
+          )}
+          <Button variant="outline" disabled={!configured} onClick={() => setTrying(true)}><FlaskConical /> Try it…</Button>
+          <span className="flex-1" />
+          {dirty && <Button variant="ghost" onClick={() => { setReq(saved.message_request); setResetKey((n) => n + 1) }} disabled={busy !== null}>Discard</Button>}
+          <Button onClick={() => run("save", { message_request: req }, "Rejection message saved")} disabled={busy !== null || !dirty}>
+            {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save
+          </Button>
+        </CardFooter>
+      )}
+      {trying && req && <TryMessageDialog settings={req} languages={languages} onClose={() => setTrying(false)} />}
     </Card>
   )
 }

@@ -1,4 +1,5 @@
 // Read-only view of a ValidationResult (schema 2.0): identification, fields, rules, quality, timings.
+import * as React from "react"
 import { Link } from "react-router-dom"
 import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react"
 import type { CustomRulesInfo, ValidationResult } from "@/api/types"
@@ -237,6 +238,36 @@ export function ResultDetails({ r, runId }: { r: ValidationResult; runId?: strin
   )
 }
 
+const RTL = new Set(["ar", "ur", "fa", "he", "ps"])
+const LANG_NAME: Record<string, string> = { en: "English", ar: "العربية", ur: "اردو", hi: "हिन्दी", ml: "മലയാളം", ta: "தமிழ்", bn: "বাংলা",
+  tl: "Tagalog", ne: "नेपाली", fa: "فارسی", fr: "Français", ru: "Русский", zh: "中文" }
+
+/** The REJECT message; a tab per language when there are several (right-to-left languages shown so). */
+function ResultMessage({ r }: { r: ValidationResult }) {
+  const all = r.messages && Object.keys(r.messages).length ? r.messages : { [r.message_lang ?? "en"]: r.message ?? "" }
+  const codes = Object.keys(all)
+  const main = r.message_lang && codes.includes(r.message_lang) ? r.message_lang : codes[0]
+  const [lang, setLang] = React.useState(main)
+  const shown = codes.includes(lang) ? lang : main
+  return (
+    <div className="mt-1 max-w-xl space-y-1 text-xs" data-testid="result-message">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Message{r.message_source === "ai" ? " (AI)" : ""}</span>
+        {codes.length > 1 && (
+          <div role="tablist" aria-label="Message language" className="bg-muted inline-flex gap-0.5 rounded-md p-0.5">
+            {codes.map((c) => (
+              <button key={c} role="tab" type="button" aria-selected={c === shown} data-testid={`result-message-tab-${c}`}
+                      className={cn("rounded px-2 py-0.5 text-[11px]", c === shown ? "bg-background shadow-sm font-medium" : "text-muted-foreground")}
+                      onClick={() => setLang(c)}>{LANG_NAME[c] ?? c}</button>
+            ))}
+          </div>
+        )}
+      </div>
+      <p lang={shown} dir={RTL.has(shown) ? "rtl" : "ltr"} className="text-foreground text-sm leading-relaxed" data-testid="result-message-text">{all[shown]}</p>
+    </div>
+  )
+}
+
 export function DecisionHeadline({ r }: { r: ValidationResult }) {
   return (
     <div className="flex items-center gap-3">
@@ -244,11 +275,7 @@ export function DecisionHeadline({ r }: { r: ValidationResult }) {
       <div className="text-sm">
         <div className="font-medium">{r.status === "ACCEPT" ? "Card accepted automatically" : r.status === "REVIEW" ? "A person must decide" : "Card rejected"}</div>
         <div className="text-muted-foreground text-xs">{r.reasons.length ? reasonLabel(r.reasons[0]) : "All checks passed"}</div>
-        {r.message && (
-          <div className="mt-1 max-w-xl text-xs" data-testid="result-message">
-            <span className="text-muted-foreground">Message{r.message_source === "ai" ? " (AI)" : ""}: </span>{r.message}
-          </div>
-        )}
+        {r.message && <ResultMessage r={r} />}
         {r.custom_rules?.changed && (
           <div className="text-review mt-0.5 flex items-center gap-1 text-xs" data-testid="custom-rules-changed">
             <ShieldAlert className="size-3.5" /> Changed by custom rules · pipeline decided {r.custom_rules.pipeline.status}
