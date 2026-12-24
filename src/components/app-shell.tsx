@@ -1,6 +1,6 @@
 import * as React from "react"
 import { NavLink, useLocation, useNavigate } from "react-router-dom"
-import { Activity, Bot, ClipboardCheck, CreditCard, DatabaseZap, Eye, EyeOff, FlaskConical, Gauge, History, KeyRound, ListChecks, LogOut, Moon, Plus, ScanLine, Search, ServerCog, ShieldCheck, SlidersHorizontal, Sun } from "lucide-react"
+import { Activity, Bot, ClipboardCheck, CreditCard, DatabaseBackup, DatabaseZap, Eye, EyeOff, FlaskConical, Gauge, History, KeyRound, ListChecks, LogOut, Moon, Plus, ScanLine, Search, ServerCog, ShieldCheck, SlidersHorizontal, Sun } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -66,7 +66,10 @@ const NAV: { label: string; items: NavItem[] }[] = [
   },
   {
     label: "System",
-    items: [{ to: "/system", label: "Health & metrics", icon: Activity }],
+    items: [
+      { to: "/system", label: "Health & metrics", icon: Activity },
+      { to: "/backups", label: "Backup & restore", icon: DatabaseBackup, admin: true },
+    ],
   },
 ]
 
@@ -88,6 +91,7 @@ export const TITLES: [RegExp, string][] = [
   [/^\/evaluations/, "Evaluations"],
   [/^\/settings/, "Decision settings"],
   [/^\/system/, "Health & metrics"],
+  [/^\/backups/, "Backup & restore"],
 ]
 
 function isActive(item: NavItem, path: string) {

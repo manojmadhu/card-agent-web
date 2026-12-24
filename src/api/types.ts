@@ -801,3 +801,45 @@ export interface CustomRulesTest {
   programme: string | null
 }
 
+// ---------------------------------------------------------------- backups of the Qdrant collections
+export interface QdrantCollection {
+  name: string
+  /** one of this agent's collections (<prefix>_*) */
+  agent: boolean
+  points?: number
+  vectors?: "dense" | "named" | "none"
+  vector_size?: number | null
+  payload_indexes?: string[]
+  error?: string
+}
+export interface QdrantInfo {
+  mode: "server" | "in-process" | "embedded"
+  url: string
+  api_key_set?: boolean
+  prefix: string
+  connected: boolean
+  error?: string
+  collections: QdrantCollection[]
+}
+export interface BackupCollection { name: string; points: number; vector_size: number | null }
+export interface Backup {
+  id: string
+  created_at: string
+  note: string
+  origin: "manual" | "upload" | "safety"
+  collections: BackupCollection[]
+  points: number
+  bytes: number
+  filename: string
+  ms?: number
+  source_id?: string | null
+  source_created_at?: string | null
+}
+export interface BackupList { items: Backup[]; count: number; store_dir: string; writable?: boolean; problem?: string | null }
+export interface RestoreResult {
+  restored: { name: string; target: string; points: number }[]
+  safety_backup: Backup | null
+  /** the registry version after the reload, an error text, or null (no agent collection restored) */
+  reloaded: string | null
+}
+

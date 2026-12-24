@@ -22,6 +22,7 @@ const EvaluationsPage = React.lazy(() => import("@/pages/evaluations"))
 const EvaluationDetailPage = React.lazy(() => import("@/pages/evaluation-detail"))
 const EvaluationSetPage = React.lazy(() => import("@/pages/evaluation-set"))
 const SystemPage = React.lazy(() => import("@/pages/system"))
+const BackupsPage = React.lazy(() => import("@/pages/backups"))
 const AiPage = React.lazy(() => import("@/pages/ai"))
 const CustomRulesPage = React.lazy(() => import("@/pages/custom-rules"))
 const CustomRuleParametersPage = React.lazy(() => import("@/pages/custom-rule-parameters"))
@@ -69,6 +70,7 @@ export default function App() {
                     <Route path="/evaluations/sets/:id" element={<EvaluationSetPage />} />
                     <Route path="/evaluations/:id" element={<EvaluationDetailPage />} />
                     <Route path="/system" element={<SystemPage />} />
+                    <Route path="/backups" element={<BackupsPage />} />
                     <Route path="/ai" element={<AiPage />} />
                     <Route path="/custom-rules" element={<CustomRulesPage />} />
                     <Route path="/custom-rules/parameters" element={<CustomRuleParametersPage />} />

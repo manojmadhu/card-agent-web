@@ -112,6 +112,14 @@ Stage 2 finds the card's outline and corrects the perspective before the full-ca
 |---|---|---|
 | ![Straightening setting](docs/screenshots/straighten/01-setting.png) | ![Off for one request](docs/screenshots/straighten/02-request-off.png) | ![Dark card on a dark screen, straightened and read](docs/screenshots/straighten/03-dark-card.png) |
 
+### Backup & restore (API branch `feature/ai-field-layout`)
+
+**System → Backup & restore** (admin) shows the Qdrant the API is connected to and every collection in it (points, vectors, payload indexes; the agent's own collections marked). Select collections and click **Back up**: one file on the API server (`backup.store_dir`), listed with its collections, points, size and note. **Download** saves the file (`qdrant-<id>.jsonl.gz`); **Upload backup…** adds a downloaded file (checked in full), also on another server. **Restore…** picks the collections and a target name for each: a new name restores a copy without touching live data; an existing collection is replaced after typing `RESTORE`, and its current content is backed up first (a *safety* backup, so the restore can be undone). Restoring the agent's collections reloads the agent: the restored cards, settings, AI configuration, custom rules and API keys are used at once. Reference images and run photos are files, not in Qdrant, and are not part of a backup.
+
+| | | |
+|---|---|---|
+| ![Collections and backups](docs/screenshots/backup/01-collections-and-backups.png) | ![Restore a copy](docs/screenshots/backup/02-restore-dialog.png) | ![Restored, with a safety backup](docs/screenshots/backup/03-restored.png) |
+
 ## Production deployment
 
 ```bash
@@ -142,6 +150,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delt
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 14 steps: rules by programme, parameters, rule dialog, copy, Validate inputs, test on a run
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 15 steps: OCR + AI on/off, request settings, Try it, card type when classification fails, result message in several languages, for a reject and a review (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples FAZAA_PHOTO=../card-agent-enterprise/tests/data/fazaa_sample_on_screen.jpg npm run e2e:straighten   # 8 steps: setting on/off, per-request override, a dark card on a dark screen
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:backup   # 8 steps: collections, back up, download, upload, restore a copy, restore over live data, delete
 ```
 
 ## Project layout

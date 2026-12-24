@@ -169,6 +169,26 @@ export const api = {
   getEvaluation: (id: string, rows = true) => request<T.Evaluation>(`/v1/evaluations/${encodeURIComponent(id)}`, { query: { rows } }),
   deleteEvaluation: (id: string) => request<{ deleted: string }>(`/v1/evaluations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
+  // ------------------------------------------------------------ backups of the Qdrant collections (admin)
+  qdrantInfo: () => request<T.QdrantInfo>("/v1/backups/qdrant", { timeoutMs: 60_000 }),
+  listBackups: () => request<T.BackupList>("/v1/backups"),
+  createBackup: (body: { collections: string[]; note?: string }) =>
+    request<T.Backup>("/v1/backups", { method: "POST", json: body, timeoutMs: 1_800_000 }),
+  uploadBackup(file: File, note = "") {
+    const f = new FormData()
+    f.append("file", file, file.name)
+    f.append("note", note)
+    return request<T.Backup>("/v1/backups/upload", { method: "POST", body: f, timeoutMs: 1_800_000 })
+  },
+  deleteBackup: (id: string) => request<{ deleted: string }>(`/v1/backups/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** The backup file as a Blob (the admin token is sent as a header, so no plain link). */
+  async downloadBackup(id: string): Promise<Blob> {
+    const res = await request<Response>(`/v1/backups/${encodeURIComponent(id)}/download`, { raw: true, timeoutMs: 1_800_000 })
+    return res.blob()
+  },
+  restoreBackup: (id: string, body: { collections?: string[]; targets?: Record<string, string>; safety_backup?: boolean; force?: boolean }) =>
+    request<T.RestoreResult>(`/v1/backups/${encodeURIComponent(id)}/restore`, { method: "POST", json: body, timeoutMs: 1_800_000 }),
+
   // ------------------------------------------------------------ 7. health
   live: () => request<{ status: string }>("/health/live", { timeoutMs: 8000 }),
   ready: () => request<T.Ready>("/health/ready", { timeoutMs: 8000 }),
