@@ -131,6 +131,29 @@
   }
 }
 
+/* Native scrollbars and form controls follow the theme (without this, dark mode shows light scrollbars). */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+
+/* Sidebar navigation: a thin scrollbar on a transparent track, in the sidebar's own colours. */
+[data-sidebar="content"] {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--sidebar-foreground) 16%, transparent) transparent;
+}
+[data-sidebar="content"]:hover {
+  scrollbar-color: color-mix(in oklch, var(--sidebar-foreground) 30%, transparent) transparent;
+}
+/* Browsers without scrollbar-color (older Safari) */
+[data-sidebar="content"]::-webkit-scrollbar { width: 6px; }
+[data-sidebar="content"]::-webkit-scrollbar-track { background: transparent; }
+[data-sidebar="content"]::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--sidebar-foreground) 16%, transparent);
+  border-radius: 9999px;
+}
+[data-sidebar="content"]:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--sidebar-foreground) 30%, transparent);
+}
+
 .tabular { font-variant-numeric: tabular-nums; }
 
 @keyframes step-pulse {
