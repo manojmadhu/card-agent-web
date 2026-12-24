@@ -1,6 +1,8 @@
 // End-to-end test for Backup & restore (API feature/ai-field-layout, /v1/backups): the Qdrant connection
-// and its collections, back up, download, upload, restore a copy, restore over the live data (a deleted
-// programme comes back and validation works as before), delete.
+// and its collections; backups kept on the server (back up, download, upload, restore a copy, restore over
+// the live data, delete); a backup downloaded straight to this PC and restored from that file (a copy, and
+// over the live data with "download the current data first"). Against a server with
+// backup.keep_on_server=false only the second part runs, and the server-storage controls must be hidden.
 //
 //   CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=./samples node e2e/backup.e2e.mjs
 //
@@ -63,7 +65,20 @@ page = await ctx.newPage()
 const pageErrors = []
 page.on("pageerror", (e) => pageErrors.push(e.message))
 console.log(`Backup & restore e2e — ${URL}`)
-let P, first, uploaded, file
+let P, first, uploaded, file, keep, exported
+const downloads = async (n, action) => {
+  const got = []
+  const done = new Promise((resolve) => {
+    const on = (d) => { got.push(d); if (got.length === n) { page.off("download", on); resolve() } }
+    page.on("download", on)
+  })
+  await action()
+  await Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error(`${got.length} of ${n} downloads`)), 60000))])
+  return got
+}
+// toasts sit over the table's action buttons for a few seconds; wait until they are gone
+const noToasts = () => page.waitForFunction(() => !document.querySelector("[data-sonner-toast]"), null, { timeout: 20000 })
+const gunzipLines = (f) => zlib.gunzipSync(fs.readFileSync(f)).toString().split("\n").filter(Boolean)
 const RUN = Math.random().toString(16).slice(2, 8)               // copies get new names on every run
 
 await step("sign in; the page shows the Qdrant connection and its collections", async () => {
@@ -76,6 +91,8 @@ await step("sign in; the page shows the Qdrant connection and its collections", 
   await page.getByTestId("qdrant-status").waitFor()
   if (!(await page.getByTestId("qdrant-status").innerText()).includes("connected")) throw new Error("not connected")
   P = await prefix()
+  keep = (await api("GET", "/backups")).body.keep_on_server !== false
+  console.log(`    (backups kept on the server: ${keep})`)
   for (const c of ["refs", "families", "runs", "evaluations"]) await page.getByTestId(`collection-${P}_${c}`).waitFor()
   const refs = await page.getByTestId(`collection-${P}_refs`).innerText()
   if (!/dense · \d+/.test(refs) || !refs.includes("agent")) throw new Error(refs)
@@ -83,11 +100,11 @@ await step("sign in; the page shows the Qdrant connection and its collections", 
   await shot("01-collections", false)
 })
 
-await step("select the agent's collections and back them up", async () => {
+if (keep) await step("select the agent's collections and back them up", async () => {
   const before = (await backups()).length
   await page.getByRole("button", { name: /Select the agent's collections/ }).click()
   await page.locator("#backup-note").fill("e2e before delete")
-  if (!(await page.getByTestId("backup-create").innerText()).includes("4 collections")) throw new Error(await page.getByTestId("backup-create").innerText())
+  if (!(await page.getByTestId("backup-create").innerText()).includes("Back up on server (4)")) throw new Error(await page.getByTestId("backup-create").innerText())
   await page.getByTestId("backup-create").click()
   await waitText("created")
   const items = await backups()
@@ -98,7 +115,7 @@ await step("select the agent's collections and back them up", async () => {
   await shot("02-backup-created", false)
 })
 
-await step("download the backup file: a gzip JSON-lines backup", async () => {
+if (keep) await step("download the backup file: a gzip JSON-lines backup", async () => {
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId(`backup-download-${first.id}`).click()])
   if (dl.suggestedFilename() !== `qdrant-${first.id}.jsonl.gz`) throw new Error(dl.suggestedFilename())
   file = path.join(os.tmpdir(), dl.suggestedFilename())
@@ -110,7 +127,7 @@ await step("download the backup file: a gzip JSON-lines backup", async () => {
   if (points !== first.points) throw new Error(`${points} points in file, ${first.points} listed`)
 })
 
-await step("upload the downloaded file: added as a new backup", async () => {
+if (keep) await step("upload the downloaded file: added as a new backup", async () => {
   await page.locator("#backup-upload").setInputFiles(file)
   await waitText("Backup file added as")
   uploaded = (await backups())[0]
@@ -119,7 +136,8 @@ await step("upload the downloaded file: added as a new backup", async () => {
   if (!(await page.getByTestId(`backup-${uploaded.id}`).innerText()).includes("uploaded")) throw new Error("origin badge")
 })
 
-await step("restore a copy under new names: live data untouched, no confirmation needed", async () => {
+if (keep) await step("restore a copy under new names: live data untouched, no confirmation needed", async () => {
+  await noToasts()
   await page.getByTestId(`backup-restore-${uploaded.id}`).click()
   const d = page.getByTestId("restore-dialog")
   await d.waitFor()
@@ -139,10 +157,12 @@ await step("restore a copy under new names: live data untouched, no confirmation
   if (cols[`e2e_copy_${RUN}_refs`] !== src[`${P}_refs`] || cols[`e2e_copy_${RUN}_families`] !== src[`${P}_families`]) throw new Error(JSON.stringify(cols))
 })
 
-await step("restore over the live data: a deleted programme comes back, validation as before", async () => {
+if (keep) await step("restore over the live data: a deleted programme comes back, validation as before", async () => {
   if ((await api("DELETE", "/cards/ae.delta")).status !== 200) throw new Error("delete card")
   if ((await api("GET", "/cards/ae.delta")).status !== 404) throw new Error("still there")
+  await noToasts()
   await page.getByTestId("restore-summary").getByRole("button", { name: "Close" }).click()   // the copy's summary
+  await noToasts()
   await page.getByTestId(`backup-restore-${first.id}`).click()
   const d = page.getByTestId("restore-dialog")
   await d.waitFor()
@@ -163,12 +183,85 @@ await step("restore over the live data: a deleted programme comes back, validati
   await shot("04-restored", false)
 })
 
-await step("delete a backup", async () => {
+if (keep) await step("delete a backup", async () => {
+  await noToasts()
   await page.getByTestId(`backup-delete-${uploaded.id}`).click()
   await page.getByRole("button", { name: /^Delete$/ }).click()
   await waitText(`Backup ${uploaded.id} deleted`)
   if ((await backups()).some((b) => b.id === uploaded.id)) throw new Error("still listed")
   if ((await api("GET", `/backups/${uploaded.id}`)).status !== 404) throw new Error("still stored")
+})
+
+if (!keep) await step("nothing kept on the server: the server-storage controls are hidden", async () => {
+  await go("/backups")
+  await page.getByTestId("no-server-storage").waitFor()
+  if (await page.getByTestId("backup-create").count()) throw new Error("Back up on server is shown")
+  if (await page.getByRole("button", { name: /Upload to server/ }).count()) throw new Error("Upload to server is shown")
+  await shot("05-no-server-storage", false)
+})
+
+await step("download a backup straight to this PC: nothing is kept on the server", async () => {
+  await go("/backups")
+  const before = (await backups()).length
+  await page.getByRole("button", { name: /Select the agent's collections/ }).click()
+  const [dl] = await downloads(1, () => page.getByTestId("backup-export").click())
+  if (!/^qdrant-export-\d{8}-\d{6}\.jsonl\.gz$/.test(dl.suggestedFilename())) throw new Error(dl.suggestedFilename())
+  exported = path.join(os.tmpdir(), `e2e-${RUN}-${dl.suggestedFilename()}`)
+  await dl.saveAs(exported)
+  const lines = gunzipLines(exported)
+  const head = JSON.parse(lines[0])
+  if (head.origin !== "export" || head.collections.length !== 4) throw new Error(lines[0])
+  if (lines.filter((l) => l.startsWith('{"type": "end"')).length !== 4) throw new Error("incomplete file")
+  await waitText("nothing kept on the server")
+  if ((await backups()).length !== before) throw new Error("a backup was kept on the server")
+})
+
+await step("restore from that file: a copy under new names", async () => {
+  await page.locator("#restore-file").setInputFiles(exported)
+  const d = page.getByTestId("restore-dialog")
+  await d.waitFor()
+  if (!(await d.innerText()).includes("Restore from e2e-")) throw new Error("title")
+  for (const c of ["runs", "evaluations"]) await d.getByLabel(`Restore ${P}_${c}`).click()
+  await d.getByTestId(`restore-target-${P}_refs`).fill(`e2e_file_${RUN}_refs`)
+  await d.getByTestId(`restore-target-${P}_families`).fill(`e2e_file_${RUN}_families`)
+  if (await page.locator("#restore-confirm").count()) throw new Error("confirmation asked for new collections")
+  const before = (await backups()).length
+  await page.getByTestId("restore-submit").click()
+  await waitText("the file was not kept on the server")
+  const cols = Object.fromEntries((await api("GET", "/backups/qdrant")).body.collections.map((c) => [c.name, c.points]))
+  if (cols[`e2e_file_${RUN}_refs`] !== cols[`${P}_refs`] || cols[`e2e_file_${RUN}_families`] !== cols[`${P}_families`]) throw new Error(JSON.stringify(cols))
+  if ((await backups()).length !== before) throw new Error("something was kept on the server")
+  await page.getByTestId("restore-summary").getByRole("button", { name: "Close" }).click()
+})
+
+await step("restore from the file over the live data, the current data downloaded first", async () => {
+  if ((await api("DELETE", "/cards/ae.delta")).status !== 200) throw new Error("delete card")
+  await page.locator("#restore-file").setInputFiles(exported)
+  const d = page.getByTestId("restore-dialog")
+  await d.waitFor()
+  for (const c of ["runs", "evaluations"]) await d.getByLabel(`Restore ${P}_${c}`).click()
+  const saveFirst = page.locator("#restore-save-first")
+  if ((await saveFirst.getAttribute("aria-checked")) !== (keep ? "false" : "true")) throw new Error("download-first default")
+  if (keep) {
+    await saveFirst.click()                                              // on; and the server safety backup off
+    await page.locator("#restore-safety").click()
+  }
+  await page.locator("#restore-confirm").fill("RESTORE")
+  await shot("06-restore-from-file", false)
+  const before = (await backups()).length
+  const [dl] = await downloads(1, () => page.getByTestId("restore-submit").click())
+  if (!dl.suggestedFilename().startsWith("qdrant-before-restore-")) throw new Error(dl.suggestedFilename())
+  const saved = path.join(os.tmpdir(), `e2e-${RUN}-${dl.suggestedFilename()}`)
+  await dl.saveAs(saved)
+  const head = JSON.parse(gunzipLines(saved)[0])
+  if (JSON.stringify(head.collections.sort()) !== JSON.stringify([`${P}_families`, `${P}_refs`])) throw new Error(JSON.stringify(head.collections))
+  await waitText("Agent reloaded")
+  if ((await api("GET", "/cards/ae.delta")).status !== 200) throw new Error("programme not back")
+  const r = await validateApi()
+  if (r.status !== "ACCEPT" || r.card?.family !== "ae.alpha") throw new Error(JSON.stringify([r.status, r.reasons]))
+  if ((await backups()).length !== before) throw new Error("a safety backup was kept on the server")
+  await page.getByTestId("restore-summary").scrollIntoViewIfNeeded()
+  await shot("07-restored-from-file", false)
 })
 
 await step("no page errors", async () => {

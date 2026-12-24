@@ -1,8 +1,9 @@
 // Admin: backup and restore of the Qdrant collections (API /v1/backups). The agent's Qdrant connection and
-// its collections, backups on the API server (download, restore, delete), and upload of a backup file.
+// its collections; a backup straight to this PC (export) or kept on the API server; restore from a file on
+// this PC or from a kept backup. backup.keep_on_server=false: nothing is kept on the server.
 import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArchiveRestore, CheckCircle2, DatabaseBackup, Download, Loader2, RefreshCw, Trash2, TriangleAlert, Upload, XCircle } from "lucide-react"
+import { ArchiveRestore, CheckCircle2, DatabaseBackup, Download, FileUp, HardDriveDownload, Loader2, RefreshCw, Trash2, TriangleAlert, Upload, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -17,10 +18,23 @@ import { AdminRequired, ConfirmDialog, EmptyState, ErrorState, Kv, LoadingRows, 
 import { useBackups, useQdrantInfo } from "@/api/queries"
 import { api } from "@/api/endpoints"
 import { ApiError } from "@/api/client"
-import type { Backup, QdrantCollection, RestoreResult } from "@/api/types"
+import type { Backup, BackupCollection, QdrantCollection, RestoreResult } from "@/api/types"
+import { readBackupFile } from "@/lib/backup-file"
 import { useConnection } from "@/auth/connection"
 import { fmtBytes, relTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+/** Save a Blob as a file on this PC. */
+function saveBlob(blob: Blob, filename: string) {
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(blob)
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+
+/** What to restore: a backup kept on the server, or a file from this PC (not kept on the server). */
+type RestoreSource = { kind: "stored"; backup: Backup } | { kind: "file"; file: File; collections: BackupCollection[]; created_at?: string }
 
 const ORIGIN: Record<Backup["origin"], { label: string; tone: string }> = {
   manual: { label: "backup", tone: "" },
@@ -42,11 +56,13 @@ export default function BackupsPage() {
   const [picked, setPicked] = React.useState<string[]>([])
   const [note, setNote] = React.useState("")
   const [busy, setBusy] = React.useState<string | null>(null)
-  const [restoring, setRestoring] = React.useState<Backup | null>(null)
+  const [restoring, setRestoring] = React.useState<RestoreSource | null>(null)
   const [deleting, setDeleting] = React.useState<Backup | null>(null)
   const [last, setLast] = React.useState<RestoreResult | null>(null)
   const fileRef = React.useRef<HTMLInputElement>(null)
+  const restoreFileRef = React.useRef<HTMLInputElement>(null)
   if (!isAdmin) return <AdminRequired what="Backup & restore" />
+  const keep = backups.data?.keep_on_server ?? true
 
   const cols = info.data?.collections ?? []
   const refresh = () => qc.invalidateQueries({ queryKey: ["backups"] })
@@ -66,15 +82,33 @@ export default function BackupsPage() {
       setBusy(null)
     }
   }
+  const exportNow = async () => {
+    setBusy("export")
+    try {
+      const { blob, filename } = await api.exportBackup(picked, note.trim())
+      saveBlob(blob, filename)
+      toast.success("Backup downloaded", { description: `${filename} · ${fmtBytes(blob.size)} · nothing kept on the server` })
+      setNote("")
+    } catch (e) {
+      toastError(e, "Download failed")
+    } finally {
+      setBusy(null)
+    }
+  }
+  const pickRestoreFile = async (f: File) => {
+    try {
+      const info = await readBackupFile(f)
+      setRestoring({ kind: "file", file: f, collections: info.collections, created_at: info.created_at })
+    } catch (e) {
+      toastError(e, "Cannot use this file")
+    } finally {
+      if (restoreFileRef.current) restoreFileRef.current.value = ""
+    }
+  }
   const download = async (b: Backup) => {
     setBusy(`dl-${b.id}`)
     try {
-      const blob = await api.downloadBackup(b.id)
-      const a = document.createElement("a")
-      a.href = URL.createObjectURL(blob)
-      a.download = `qdrant-${b.id}.jsonl.gz`
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+      saveBlob(await api.downloadBackup(b.id), `qdrant-${b.id}.jsonl.gz`)
     } catch (e) {
       toastError(e, "Download failed")
     } finally {
@@ -99,7 +133,7 @@ export default function BackupsPage() {
     <div className="mx-auto max-w-[1440px] space-y-6">
       <PageHeader
         title="Backup & restore"
-        description="Back up collections of the vector database (Qdrant) to a file on the API server, download it, and restore it later — on this server or another one. Restoring replaces the target collections; their current content is backed up first."
+        description="Back up collections of the vector database (Qdrant) straight to a file on this PC, or keep the backup on the API server, and restore it later — on this server or another one. Restoring replaces the target collections; their current content can be saved first."
       />
 
       <Card data-testid="qdrant-card">
@@ -166,9 +200,16 @@ export default function BackupsPage() {
             <Label htmlFor="backup-note" className="text-xs">Note (optional)</Label>
             <Input id="backup-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="e.g. before the registry sync" />
           </div>
-          <Button onClick={create} disabled={!picked.length || busy !== null} data-testid="backup-create">
-            {busy === "create" ? <Loader2 className="animate-spin" /> : <DatabaseBackup />} Back up {picked.length ? `${picked.length} collection${picked.length > 1 ? "s" : ""}` : "selected"}
+          <Button onClick={exportNow} disabled={!picked.length || busy !== null} data-testid="backup-export"
+                  title="The file is built and downloaded to this PC; nothing is kept on the server">
+            {busy === "export" ? <Loader2 className="animate-spin" /> : <HardDriveDownload />} Download backup{picked.length ? ` (${picked.length})` : ""}
           </Button>
+          {keep && (
+            <Button variant="outline" onClick={create} disabled={!picked.length || busy !== null} data-testid="backup-create"
+                    title="The backup is kept on the API server, listed below">
+              {busy === "create" ? <Loader2 className="animate-spin" /> : <DatabaseBackup />} Back up on server{picked.length ? ` (${picked.length})` : ""}
+            </Button>
+          )}
         </CardFooter>
       </Card>
 
@@ -176,25 +217,40 @@ export default function BackupsPage() {
 
       <Card data-testid="backups-card">
         <CardHeader>
-          <CardTitle>Backups</CardTitle>
+          <CardTitle>{keep ? "Backups" : "Restore"}</CardTitle>
           <CardDescription>
-            Kept on the API server in <span className="font-mono">{backups.data?.store_dir ?? "backup.store_dir"}</span>. Download a backup to keep it elsewhere; upload one to restore it here. Backups hold personal data (runs, card numbers): keep the files protected.
+            {keep ? (
+              <>Kept on the API server in <span className="font-mono">{backups.data?.store_dir ?? "backup.store_dir"}</span>. Download a backup to keep it elsewhere; restore one from a file on this PC, or upload it to keep it here. </>
+            ) : (
+              <span data-testid="no-server-storage">Backups are not kept on this server (<span className="font-mono">backup.keep_on_server: false</span>): download them above, and restore one from a file on this PC. </span>
+            )}
+            Backups hold personal data (runs, card numbers): keep the files protected.
           </CardDescription>
-          <CardAction>
-            <input ref={fileRef} id="backup-upload" type="file" accept=".gz,application/gzip" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f) }} />
-            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={busy !== null}>
-              {busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />} Upload backup…
+          <CardAction className="flex gap-2">
+            <input ref={restoreFileRef} id="restore-file" type="file" accept=".gz,application/gzip" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickRestoreFile(f) }} />
+            <Button size="sm" onClick={() => restoreFileRef.current?.click()} disabled={busy !== null} data-testid="restore-file-open">
+              <FileUp /> Restore from file…
             </Button>
+            {keep && (
+              <>
+                <input ref={fileRef} id="backup-upload" type="file" accept=".gz,application/gzip" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f) }} />
+                <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={busy !== null}>
+                  {busy === "upload" ? <Loader2 className="animate-spin" /> : <Upload />} Upload to server…
+                </Button>
+              </>
+            )}
           </CardAction>
         </CardHeader>
         <CardContent>
-          {backups.data?.writable === false && (
+          {keep && backups.data?.writable === false && (
             <p className="border-review/40 bg-review/5 text-review mb-3 flex gap-2 rounded-md border p-3 text-sm" role="alert" data-testid="backups-not-writable">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {backups.data.problem}
             </p>
           )}
           {backups.error ? <ErrorState error={backups.error} onRetry={() => backups.refetch()} compact /> : !backups.data ? <LoadingRows rows={3} /> :
-            backups.data.items.length === 0 ? <EmptyState icon={<DatabaseBackup />} title="No backups yet">Select collections above and click <b>Back up</b>, or upload a backup file.</EmptyState> : (
+            backups.data.items.length === 0 ? (keep
+              ? <EmptyState icon={<DatabaseBackup />} title="No backups on the server">Select collections above and click <b>Back up on server</b>, or upload a backup file. <b>Download backup</b> saves one on this PC instead.</EmptyState>
+              : <EmptyState icon={<FileUp />} title="Restore from a file">Click <b>Restore from file…</b> and choose a backup downloaded earlier.</EmptyState>) : (
               <Table data-testid="backups-table">
                 <TableHeader>
                   <TableRow>
@@ -225,7 +281,7 @@ export default function BackupsPage() {
                         <Button variant="ghost" size="sm" onClick={() => download(b)} disabled={busy !== null} data-testid={`backup-download-${b.id}`}>
                           {busy === `dl-${b.id}` ? <Loader2 className="animate-spin" /> : <Download />} Download
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setRestoring(b)} disabled={busy !== null} data-testid={`backup-restore-${b.id}`}>
+                        <Button variant="ghost" size="sm" onClick={() => setRestoring({ kind: "stored", backup: b })} disabled={busy !== null} data-testid={`backup-restore-${b.id}`}>
                           <ArchiveRestore /> Restore…
                         </Button>
                         <Button variant="ghost" size="icon" aria-label={`Delete backup ${b.id}`} onClick={() => setDeleting(b)} disabled={busy !== null} data-testid={`backup-delete-${b.id}`}>
@@ -241,7 +297,7 @@ export default function BackupsPage() {
       </Card>
 
       {restoring && (
-        <RestoreDialog backup={restoring} existing={new Set(cols.map((c) => c.name))} prefix={info.data?.prefix ?? ""}
+        <RestoreDialog source={restoring} keep={keep} existing={new Set(cols.map((c) => c.name))} prefix={info.data?.prefix ?? ""}
                        onClose={() => setRestoring(null)} onDone={(r) => { setLast(r); setRestoring(null); refresh(); qc.invalidateQueries() }} />
       )}
       <ConfirmDialog
@@ -261,34 +317,45 @@ export default function BackupsPage() {
   )
 }
 
-function RestoreDialog({ backup, existing, prefix, onClose, onDone }: {
-  backup: Backup; existing: Set<string>; prefix: string; onClose: () => void; onDone: (r: RestoreResult) => void
+function RestoreDialog({ source, keep, existing, prefix, onClose, onDone }: {
+  source: RestoreSource; keep: boolean; existing: Set<string>; prefix: string; onClose: () => void; onDone: (r: RestoreResult) => void
 }) {
-  const [chosen, setChosen] = React.useState<string[]>(backup.collections.map((c) => c.name))
-  const [targets, setTargets] = React.useState<Record<string, string>>(Object.fromEntries(backup.collections.map((c) => [c.name, c.name])))
-  const [safety, setSafety] = React.useState(true)
+  const held = source.kind === "stored" ? source.backup.collections : source.collections
+  const [chosen, setChosen] = React.useState<string[]>(held.map((c) => c.name))
+  const [targets, setTargets] = React.useState<Record<string, string>>(Object.fromEntries(held.map((c) => [c.name, c.name])))
+  const [safety, setSafety] = React.useState(keep)                 // safety backup kept on the server
+  const [saveFirst, setSaveFirst] = React.useState(!keep)          // download the current data to this PC first
   const [typed, setTyped] = React.useState("")
-  const [busy, setBusy] = React.useState(false)
+  const [busy, setBusy] = React.useState<string | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [needForce, setNeedForce] = React.useState(false)
-  const replaces = chosen.filter((c) => existing.has((targets[c] || c).trim()))
-  const agentTouched = chosen.some((c) => (targets[c] || c).trim().startsWith(`${prefix}_`))
+  const target = (c: string) => (targets[c] || c).trim()
+  const replaces = chosen.filter((c) => existing.has(target(c)))
+  const agentTouched = chosen.some((c) => target(c).startsWith(`${prefix}_`))
   const okName = chosen.every((c) => /^[A-Za-z0-9_-]{1,128}$/.test((targets[c] || "").trim()))
   const ok = chosen.length > 0 && okName && (replaces.length === 0 || typed === "RESTORE")
+  const title = source.kind === "stored" ? `Restore backup ${source.backup.id}` : `Restore from ${source.file.name}`
 
   const run = async (force = false) => {
-    setBusy(true)
+    setBusy("restore")
     setError(null)
     try {
-      const t = Object.fromEntries(chosen.filter((c) => targets[c].trim() !== c).map((c) => [c, targets[c].trim()]))
-      const r = await api.restoreBackup(backup.id, { collections: chosen, targets: Object.keys(t).length ? t : undefined, safety_backup: safety, force })
+      if (saveFirst && replaces.length) {
+        setBusy("save")
+        const { blob, filename } = await api.exportBackup(replaces.map(target), "before a restore")
+        saveBlob(blob, filename.replace("qdrant-export-", "qdrant-before-restore-"))
+        setBusy("restore")
+      }
+      const t = Object.fromEntries(chosen.filter((c) => target(c) !== c).map((c) => [c, target(c)]))
+      const opts = { collections: chosen, targets: Object.keys(t).length ? t : undefined, safety_backup: keep && safety, force }
+      const r = source.kind === "stored" ? await api.restoreBackup(source.backup.id, opts) : await api.restoreFromFile(source.file, opts)
       toast.success(`Restored ${r.restored.length} collection(s)`, { description: r.restored.map((x) => `${x.target}: ${x.points} points`).join(" · ") })
       onDone(r)
     } catch (e) {
       setNeedForce(e instanceof ApiError && e.status === 409 && String(e.message).includes("force"))
       setError((e as Error).message)
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -296,13 +363,14 @@ function RestoreDialog({ backup, existing, prefix, onClose, onDone }: {
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="sm:max-w-2xl" data-testid="restore-dialog">
         <DialogHeader>
-          <DialogTitle>Restore backup {backup.id}</DialogTitle>
+          <DialogTitle className="truncate">{title}</DialogTitle>
           <DialogDescription>
             Each chosen collection is restored into its target: a target that exists is <b>replaced</b> (deleted, created again, filled from the backup). Give another target name to restore a copy without touching live data.
+            {source.kind === "file" && " The file is checked in full on the server first and not kept there."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          {backup.collections.map((c) => {
+          {held.map((c) => {
             const on = chosen.includes(c.name)
             const tgt = (targets[c.name] || "").trim()
             return (
@@ -321,15 +389,29 @@ function RestoreDialog({ backup, existing, prefix, onClose, onDone }: {
             )
           })}
         </div>
-        <div className="flex items-start justify-between gap-3 rounded-md border p-3">
-          <div>
-            <Label htmlFor="restore-safety" className="text-sm">Back up the current data first</Label>
-            <p className="text-muted-foreground text-xs">A safety backup of every target that exists, so this restore can be undone.</p>
+        <div className="divide-y rounded-md border">
+          <div className="flex items-start justify-between gap-3 p-3">
+            <div>
+              <Label htmlFor="restore-save-first" className="text-sm">Download the current data to my PC first</Label>
+              <p className="text-muted-foreground text-xs">Saves the collections that will be replaced as a backup file, so this restore can be undone.</p>
+            </div>
+            <Switch id="restore-save-first" checked={saveFirst} onCheckedChange={setSaveFirst} />
           </div>
-          <Switch id="restore-safety" checked={safety} onCheckedChange={setSafety} />
+          {keep && (
+            <div className="flex items-start justify-between gap-3 p-3">
+              <div>
+                <Label htmlFor="restore-safety" className="text-sm">Back up the current data on the server first</Label>
+                <p className="text-muted-foreground text-xs">A safety backup of every target that exists, kept on the server and listed.</p>
+              </div>
+              <Switch id="restore-safety" checked={safety} onCheckedChange={setSafety} />
+            </div>
+          )}
         </div>
         {agentTouched && (
           <p className="text-muted-foreground text-xs">The agent's own collections are restored: the agent reloads, and cards, settings, AI configuration, custom rules and API keys from the backup are used at once on every server.</p>
+        )}
+        {replaces.length > 0 && !saveFirst && !(keep && safety) && (
+          <p className="text-review text-xs" data-testid="restore-no-undo">The current data of {replaces.join(", ")} is not saved first: this restore cannot be undone.</p>
         )}
         {replaces.length > 0 && (
           <div className="space-y-1.5">
@@ -340,10 +422,10 @@ function RestoreDialog({ backup, existing, prefix, onClose, onDone }: {
         {!okName && <p className="text-reject text-xs">Target names: letters, digits, _ and - only.</p>}
         {error && <p className="text-reject text-sm" role="alert" data-testid="restore-error">{error}</p>}
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          {needForce && <Button variant="destructive" onClick={() => run(true)} disabled={busy || !ok}>Restore anyway</Button>}
-          <Button onClick={() => run()} disabled={busy || !ok} data-testid="restore-submit">
-            {busy ? <Loader2 className="animate-spin" /> : <ArchiveRestore />} Restore
+          <Button variant="ghost" onClick={onClose} disabled={busy !== null}>Cancel</Button>
+          {needForce && <Button variant="destructive" onClick={() => run(true)} disabled={busy !== null || !ok}>Restore anyway</Button>}
+          <Button onClick={() => run()} disabled={busy !== null || !ok} data-testid="restore-submit">
+            {busy ? <Loader2 className="animate-spin" /> : <ArchiveRestore />} {busy === "save" ? "Saving current data…" : "Restore"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -363,6 +445,7 @@ function RestoreSummary({ result, onClose }: { result: RestoreResult; onClose: (
           <div key={r.target} className="font-mono text-xs">{r.name} → {r.target}: {r.points} points</div>
         ))}
         {result.safety_backup && <p>Previous data saved in backup <span className="font-mono">{result.safety_backup.id}</span> — restore it to undo.</p>}
+        {result.file && <p className="text-muted-foreground text-xs">From a file{result.file.created_at ? ` made ${relTime(result.file.created_at)}` : ""}; the file was not kept on the server.</p>}
         {result.reloaded && <p className="text-muted-foreground text-xs">Agent reloaded: {result.reloaded}</p>}
       </CardContent>
     </Card>

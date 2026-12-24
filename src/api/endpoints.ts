@@ -186,6 +186,21 @@ export const api = {
     const res = await request<Response>(`/v1/backups/${encodeURIComponent(id)}/download`, { raw: true, timeoutMs: 1_800_000 })
     return res.blob()
   },
+  /** The backup file built and streamed by the server; nothing is kept there (POST /v1/backups/export). */
+  async exportBackup(collections: string[], note = ""): Promise<{ blob: Blob; filename: string }> {
+    const res = await request<Response>("/v1/backups/export", { method: "POST", json: { collections, note }, raw: true, timeoutMs: 1_800_000 })
+    const m = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")
+    return { blob: await res.blob(), filename: m?.[1] ?? "qdrant-export.jsonl.gz" }
+  },
+  restoreFromFile(file: File, opts: { collections?: string[]; targets?: Record<string, string>; safety_backup?: boolean; force?: boolean }) {
+    const f = new FormData()
+    f.append("file", file, file.name)
+    if (opts.collections?.length) f.append("collections", opts.collections.join(","))
+    if (opts.targets && Object.keys(opts.targets).length) f.append("targets", JSON.stringify(opts.targets))
+    if (opts.safety_backup !== undefined) f.append("safety_backup", String(opts.safety_backup))
+    if (opts.force) f.append("force", "true")
+    return request<T.RestoreResult>("/v1/backups/restore-file", { method: "POST", body: f, timeoutMs: 1_800_000 })
+  },
   restoreBackup: (id: string, body: { collections?: string[]; targets?: Record<string, string>; safety_backup?: boolean; force?: boolean }) =>
     request<T.RestoreResult>(`/v1/backups/${encodeURIComponent(id)}/restore`, { method: "POST", json: body, timeoutMs: 1_800_000 }),
 

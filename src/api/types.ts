@@ -835,11 +835,21 @@ export interface Backup {
   source_id?: string | null
   source_created_at?: string | null
 }
-export interface BackupList { items: Backup[]; count: number; store_dir: string; writable?: boolean; problem?: string | null }
+export interface BackupList {
+  items: Backup[]
+  count: number
+  store_dir: string
+  writable?: boolean
+  problem?: string | null
+  /** false: nothing is kept on the server (download and restore from a file only); missing on older servers = true */
+  keep_on_server?: boolean
+}
 export interface RestoreResult {
   restored: { name: string; target: string; points: number }[]
   safety_backup: Backup | null
   /** the registry version after the reload, an error text, or null (no agent collection restored) */
   reloaded: string | null
+  /** restore from a file: what the file held */
+  file?: { source_id?: string | null; created_at?: string | null; origin?: string | null; collections: BackupCollection[] }
 }
 

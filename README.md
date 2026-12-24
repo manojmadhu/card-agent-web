@@ -114,11 +114,19 @@ Stage 2 finds the card's outline and corrects the perspective before the full-ca
 
 ### Backup & restore (API branch `feature/ai-field-layout`)
 
-**System → Backup & restore** (admin) shows the Qdrant the API is connected to and every collection in it (points, vectors, payload indexes; the agent's own collections marked). Select collections and click **Back up**: one file on the API server (`backup.store_dir`), listed with its collections, points, size and note. **Download** saves the file (`qdrant-<id>.jsonl.gz`); **Upload backup…** adds a downloaded file (checked in full), also on another server. **Restore…** picks the collections and a target name for each: a new name restores a copy without touching live data; an existing collection is replaced after typing `RESTORE`, and its current content is backed up first (a *safety* backup, so the restore can be undone). Restoring the agent's collections reloads the agent: the restored cards, settings, AI configuration, custom rules and API keys are used at once. Reference images and run photos are files, not in Qdrant, and are not part of a backup.
+**System → Backup & restore** (admin) shows the Qdrant the API is connected to and every collection in it (points, vectors, payload indexes; the agent's own collections marked). Select collections, then:
+
+- **Download backup**: the server builds the file and it downloads straight to this PC (`qdrant-export-<time>.jsonl.gz`); **nothing is kept on the server**.
+- **Back up on server**: the file is kept on the API server (`backup.store_dir`), listed with its collections, points, size and note; **Download** it later, or **Upload to server…** a downloaded file (checked in full), also on another server.
+
+**Restore from file…** restores straight from a file on this PC (the file is read in the browser to list its collections, checked in full on the server, and not kept there); **Restore…** does the same for a backup kept on the server. Pick the collections and a target name for each: a new name restores a copy without touching live data; an existing collection is replaced after typing `RESTORE`. To be able to undo it, **Download the current data to my PC first** saves the collections being replaced before the restore (on by default when nothing is kept on the server), and **Back up the current data on the server first** keeps a *safety* backup there.
+
+With `backup.keep_on_server: false` on the API the page offers only **Download backup** and **Restore from file…**: nothing is ever kept on the server. Restoring the agent's collections reloads the agent: the restored cards, settings, AI configuration, custom rules and API keys are used at once. Reference images and run photos are files, not in Qdrant, and are not part of a backup.
 
 | | | |
 |---|---|---|
 | ![Collections and backups](docs/screenshots/backup/01-collections-and-backups.png) | ![Restore a copy](docs/screenshots/backup/02-restore-dialog.png) | ![Restored, with a safety backup](docs/screenshots/backup/03-restored.png) |
+| ![Nothing kept on the server](docs/screenshots/backup/04-nothing-kept-on-server.png) | ![Restore from a file, current data downloaded first](docs/screenshots/backup/05-restore-from-file.png) | |
 
 ## Production deployment
 
@@ -150,7 +158,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... PHOTO=photo.jpg FAMILY=ae.delt
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:custom-rules   # 14 steps: rules by programme, parameters, rule dialog, copy, Validate inputs, test on a run
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 15 steps: OCR + AI on/off, request settings, Try it, card type when classification fails, result message in several languages, for a reject and a review (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples FAZAA_PHOTO=../card-agent-enterprise/tests/data/fazaa_sample_on_screen.jpg npm run e2e:straighten   # 8 steps: setting on/off, per-request override, a dark card on a dark screen
-CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:backup   # 8 steps: collections, back up, download, upload, restore a copy, restore over live data, delete
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:backup   # 11 steps (6 with keep_on_server=false): server backups; download straight to this PC; restore from that file
 ```
 
 ## Project layout
