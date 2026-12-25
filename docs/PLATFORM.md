@@ -381,3 +381,15 @@ Settings in `/v1/ai/config`: `fields_enabled`, `fields_card_type`, `fields_min_c
 
 ![Backup & restore](screenshots/backup/01-collections-and-backups.png)
 
+## 17. Result webhook (API `feature/ai-field-layout`, docs/API.md §12 there)
+
+**What.** When on, every finished validation of `POST /v1/cards/validate` and `/validate/stream` (the final response, with `run_id` when stored) is queued and POSTed to the configured URL by background threads: `Content-Type: application/json`, `<auth_header>: <auth_prefix><api_key>`, `X-CardAgent-Event`, `X-CardAgent-Delivery` (same on every attempt), `X-CardAgent-Attempt`; body `{event, delivery_id, created_at, source, request_id, run_id, status, result}`. The response to the caller is not changed or delayed. Retries on network errors, timeouts, 429 and 5xx (1, 4, 10, 30, 60 s); redirects are not followed. Admin endpoints: `GET` / `PATCH` / `DELETE /v1/webhook` (the key is write-only: `api_key_set`, `api_key_hint`), `POST /v1/webhook/test` (`{settings?}`, unsaved values), `GET /v1/webhook/deliveries` (`limit`, `state`), `POST /v1/webhook/deliveries/{id}/resend`. A replay from the idempotency cache is not sent again.
+
+**Console.**
+- `src/pages/webhook.tsx` (route `/webhook`, nav *System → Result webhook*, admin): *Webhook* card — on/off, URL (http/https check; the https rule outside the private network is explained), timeout, retries, API key (header, prefix, key as a password field; saved key shown as a hint, *Remove key*), statuses, "What is sent" (request and body), *Send test* (the values on the page, saved or not; result with HTTP code, time, answer, the request with the key masked and the payload), *Discard*, *Save*, *Reset* with confirmation. *Deliveries* card — All / Failed, refreshed every 5 s: when, request id and source, result status, delivery state, HTTP code, attempts, time, error, *Resend* for failed deliveries with a stored run.
+- `api/endpoints.ts`: `webhook`, `patchWebhook`, `resetWebhook`, `testWebhook`, `webhookDeliveries`, `resendDelivery`; `api/queries.ts`: `useWebhook`, `useWebhookDeliveries`; types `WebhookConfig`, `WebhookView`, `WebhookPatch`, `WebhookTestResult`, `WebhookDelivery`.
+
+**Verification.** `npm run e2e:webhook` (9 steps, live API + Chrome + a local receiver standing in for the customer's endpoint; can be run again on the same data): off by default and nothing is sent; *Send test* with unsaved settings is delivered with the key and nothing is saved; switched on and saved, the key only as a hint; a card validated in the console is POSTed with the key and the stored run's result while the console shows the result at once (the receiver takes 6 s to answer); a failing endpoint (500, 503) is retried and marked failed, then *Resend* delivers it again; with ACCEPT unticked only the REJECT is sent; with the key removed no key header is sent; reset; no page errors. The other suites pass unchanged.
+
+![Result webhook](screenshots/webhook/02-deliveries.png)
+

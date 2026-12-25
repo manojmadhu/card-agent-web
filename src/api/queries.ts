@@ -42,6 +42,9 @@ export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: api.
 export const useStats = (q: { since?: string; until?: string; family?: string }, enabled = true) =>
   useQuery({ queryKey: qk.stats(q), queryFn: () => api.stats(q), placeholderData: keepPreviousData, refetchInterval: 30_000, enabled })
 export const useRun = (id: string, enabled = true) => useQuery({ queryKey: qk.run(id), queryFn: () => api.getRun(id), enabled: !!id && enabled })
+export const useWebhook = (enabled = true) => useQuery({ queryKey: ["webhook", "config"], queryFn: api.webhook, enabled, retry: 0 })
+export const useWebhookDeliveries = (state: string | undefined, enabled = true) =>
+  useQuery({ queryKey: ["webhook", "deliveries", state ?? "all"], queryFn: () => api.webhookDeliveries({ limit: 50, state }), enabled, refetchInterval: 5000 })
 export const useQdrantInfo = (enabled = true) => useQuery({ queryKey: ["backups", "qdrant"], queryFn: api.qdrantInfo, enabled, retry: 0 })
 export const useBackups = (enabled = true) => useQuery({ queryKey: ["backups", "list"], queryFn: api.listBackups, enabled })
 export const useEvaluationSets = (enabled = true) => useQuery({ queryKey: qk.sets, queryFn: api.listEvaluationSets, enabled })

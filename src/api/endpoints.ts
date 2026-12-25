@@ -169,6 +169,16 @@ export const api = {
   getEvaluation: (id: string, rows = true) => request<T.Evaluation>(`/v1/evaluations/${encodeURIComponent(id)}`, { query: { rows } }),
   deleteEvaluation: (id: string) => request<{ deleted: string }>(`/v1/evaluations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
+  // ------------------------------------------------------------ result webhook (admin)
+  webhook: () => request<T.WebhookView>("/v1/webhook"),
+  patchWebhook: (patch: T.WebhookPatch) => request<T.WebhookView>("/v1/webhook", { method: "PATCH", json: patch }),
+  resetWebhook: () => request<T.WebhookView>("/v1/webhook", { method: "DELETE" }),
+  testWebhook: (settings?: T.WebhookPatch) =>
+    request<T.WebhookTestResult>("/v1/webhook/test", { method: "POST", json: settings ? { settings } : {}, timeoutMs: 90_000 }),
+  webhookDeliveries: (opts: { limit?: number; state?: string } = {}) =>
+    request<{ items: T.WebhookDelivery[]; count: number }>("/v1/webhook/deliveries", { query: { limit: opts.limit ?? 50, state: opts.state } }),
+  resendDelivery: (id: string) => request<{ delivery_id: string }>(`/v1/webhook/deliveries/${encodeURIComponent(id)}/resend`, { method: "POST" }),
+
   // ------------------------------------------------------------ backups of the Qdrant collections (admin)
   qdrantInfo: () => request<T.QdrantInfo>("/v1/backups/qdrant", { timeoutMs: 60_000 }),
   listBackups: () => request<T.BackupList>("/v1/backups"),

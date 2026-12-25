@@ -853,3 +853,47 @@ export interface RestoreResult {
   file?: { source_id?: string | null; created_at?: string | null; origin?: string | null; collections: BackupCollection[] }
 }
 
+// ---------------------------------------------------------------- result webhook
+export type WebhookStatus = "ACCEPT" | "REVIEW" | "REJECT"
+export interface WebhookConfig {
+  enabled: boolean
+  url: string
+  auth_header: string
+  auth_prefix: string
+  api_key_set: boolean
+  /** "…1234", "set" or null */
+  api_key_hint: string | null
+  timeout_s: number
+  retries: number
+  statuses: WebhookStatus[]
+}
+export interface WebhookView { config: WebhookConfig; updated_at: string | null; queued: number; allow_insecure_public: boolean }
+export type WebhookPatch = Partial<Omit<WebhookConfig, "api_key_set" | "api_key_hint">> & { api_key?: string }
+export interface WebhookTestResult {
+  ok: boolean
+  http_status: number | null
+  ms: number
+  response: string | null
+  error: string | null
+  request: { method: string; url: string; headers: Record<string, string> }
+  payload: Record<string, unknown>
+}
+export interface WebhookDelivery {
+  id: string
+  created_at: string
+  source: "api" | "stream" | "resend"
+  request_id: string | null
+  run_id: string | null
+  status: string
+  url: string
+  state: "queued" | "retrying" | "delivered" | "failed"
+  attempts: number
+  http_status: number | null
+  ms: number | null
+  error: string | null
+  response: string | null
+  bytes: number
+  resend_of: string | null
+  last_attempt_at?: string
+}
+

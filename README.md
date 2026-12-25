@@ -112,6 +112,14 @@ Stage 2 finds the card's outline and corrects the perspective before the full-ca
 |---|---|---|
 | ![Straightening setting](docs/screenshots/straighten/01-setting.png) | ![Off for one request](docs/screenshots/straighten/02-request-off.png) | ![Dark card on a dark screen, straightened and read](docs/screenshots/straighten/03-dark-card.png) |
 
+### Result webhook (API branch `feature/ai-field-layout`)
+
+**System → Result webhook** (admin): when switched on, every finished validation (the response the caller gets, after custom rules and the message) is also **POSTed to your URL** with the API key in a header (`X-API-Key` by default, or e.g. `Authorization: Bearer <key>`). The real-time response is unchanged and never waits for the webhook: results are sent in the background, with retries on network errors, timeouts, 429 and 5xx. Set the URL, the header, the key (write-only: shown only as `…1234` after saving), timeout, retries and which statuses are sent; **Send test** posts a test event with the values on the page, saved or not. **Deliveries** lists the latest deliveries from every API server (state, HTTP code, attempts, time, error); a failed one can be **Resent** from its stored run. Outside the private network the URL must be `https://`.
+
+| | | |
+|---|---|---|
+| ![Settings and a test](docs/screenshots/webhook/01-settings-and-test.png) | ![Deliveries](docs/screenshots/webhook/02-deliveries.png) | ![A failed delivery, resend](docs/screenshots/webhook/03-failed-resend.png) |
+
 ### Backup & restore (API branch `feature/ai-field-layout`)
 
 **System → Backup & restore** (admin) shows the Qdrant the API is connected to and every collection in it (points, vectors, payload indexes; the agent's own collections marked). Select collections, then:
@@ -159,6 +167,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:cu
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=http://127.0.0.1:8099/v1 npm run e2e:ai-fields   # 15 steps: OCR + AI on/off, request settings, Try it, card type when classification fails, result message in several languages, for a reject and a review (AI_ENDPOINT: a private, e.g. fake, OpenAI-compatible server)
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples FAZAA_PHOTO=../card-agent-enterprise/tests/data/fazaa_sample_on_screen.jpg npm run e2e:straighten   # 8 steps: setting on/off, per-request override, a dark card on a dark screen
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:backup   # 11 steps (6 with keep_on_server=false): server backups; download straight to this PC; restore from that file
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:webhook   # 9 steps: test, on, a validated card is POSTed (response not delayed), retries + resend, statuses, key, reset
 ```
 
 ## Project layout

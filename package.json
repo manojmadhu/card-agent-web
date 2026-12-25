@@ -18,6 +18,7 @@
     "e2e:ai-fields": "node e2e/ai-fields.e2e.mjs",
     "e2e:straighten": "node e2e/straighten.e2e.mjs",
     "e2e:backup": "node e2e/backup.e2e.mjs",
+    "e2e:webhook": "node e2e/webhook.e2e.mjs",
     "seed": "python3 scripts/seed_demo.py"
   },
   "dependencies": {
