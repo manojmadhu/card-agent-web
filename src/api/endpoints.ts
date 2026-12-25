@@ -169,6 +169,10 @@ export const api = {
   getEvaluation: (id: string, rows = true) => request<T.Evaluation>(`/v1/evaluations/${encodeURIComponent(id)}`, { query: { rows } }),
   deleteEvaluation: (id: string) => request<{ deleted: string }>(`/v1/evaluations/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
+  // ------------------------------------------------------------ live requests (admin)
+  liveList: (limit = 50) => request<{ items: T.LiveItem[]; running: number; enabled: boolean }>("/v1/live", { query: { limit } }),
+  liveGet: (id: string) => request<T.LiveDetail>(`/v1/live/${encodeURIComponent(id)}`),
+
   // ------------------------------------------------------------ result webhook (admin)
   webhook: () => request<T.WebhookView>("/v1/webhook"),
   patchWebhook: (patch: T.WebhookPatch) => request<T.WebhookView>("/v1/webhook", { method: "PATCH", json: patch }),

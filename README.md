@@ -16,6 +16,7 @@ It is a thin, typed client: every decision is made by the server. Nothing is sim
 | Area | Screens | API |
 |---|---|---|
 | Validation | Live validation with **one photo, front and back, or two photos of unknown sides** (SSE timeline with per-photo evidence, straightened photos with field regions per side, JSON); batch validation that pairs `*_front`/`*_back` files | `POST /v1/cards/validate`, `/validate/stream`, `GET /v1/pipeline/steps` |
+| Live requests | Validations running now and just finished, from every caller; follow one live in the Validate view, also after leaving the page or signing in again | `GET /v1/live`, `/v1/live/{id}` |
 | Card programmes | List; detail with YAML editor (live schema lint), form editor with **sides** (front only or front + back, per-side required/optional), **field-layout editor per side drawn on a real reference image**, reference images per variant and side, delete; onboarding wizard; YAML import | `/v1/cards…` (GET, PUT JSON/YAML, DELETE, references upload/list/image/delete, `force` for Git-owned cards) |
 | Registry | Loaded version and counts, Git sync (prune / re-embed), reload | `/v1/registry`, `/sync`, `/reload` |
 | Review | Review queue with keyboard navigation; accept/reject with corrected identification and fields; enrol the photo(s) as references, choosing each photo's side | `GET /v1/review`, `POST /v1/runs/{id}/review` |
@@ -112,6 +113,15 @@ Stage 2 finds the card's outline and corrects the perspective before the full-ca
 |---|---|---|
 | ![Straightening setting](docs/screenshots/straighten/01-setting.png) | ![Off for one request](docs/screenshots/straighten/02-request-off.png) | ![Dark card on a dark screen, straightened and read](docs/screenshots/straighten/03-dark-card.png) |
 
+### Live requests (API branch `feature/ai-field-layout`)
+
+**Operations → Live requests** (admin) lists the validations in progress and those finished in the last few minutes, from every API server and every caller: the console's own and other clients of `/v1/cards/validate`. A running request shows the stage it is on and a progress bar; the nav item shows how many are running. **Follow live** opens it in the **same view as Validate a card** (flow strip, straightened card with its field regions, stages with their evidence, result, JSON), updated as the server works, until the decision. The validation runs on the server, so leaving the Validate page, closing the browser or signing in again does not stop it: after a fresh sign-in, **Validate a card** shows *A validation is running* with **Follow live**. Finished requests stay listed for about 10 minutes (`live.keep_s`); the run history keeps them for good.
+
+| | | |
+|---|---|---|
+| ![Live requests](docs/screenshots/live/01-list-running.png) | ![Followed live](docs/screenshots/live/02-following-live.png) | ![Finished](docs/screenshots/live/03-finished.png) |
+| ![Running notice on Validate a card](docs/screenshots/live/04-validate-running-notice.png) | | |
+
 ### Result webhook (API branch `feature/ai-field-layout`)
 
 **System → Result webhook** (admin): when switched on, every finished validation (the response the caller gets, after custom rules and the message) is also **POSTed to your URL** with the API key in a header (`X-API-Key` by default, or e.g. `Authorization: Bearer <key>`). The real-time response is unchanged and never waits for the webhook: results are sent in the background, with retries on network errors, timeouts, 429 and 5xx. Set the URL, the header, the key (write-only: shown only as `…1234` after saving), timeout, retries and which statuses are sent; **Send test** posts a test event with the values on the page, saved or not. **Deliveries** lists the latest deliveries from every API server (state, HTTP code, attempts, time, error); a failed one can be **Resent** from its stored run. Outside the private network the URL must be `https://`.
@@ -168,6 +178,7 @@ CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples AI_ENDPOINT=ht
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples FAZAA_PHOTO=../card-agent-enterprise/tests/data/fazaa_sample_on_screen.jpg npm run e2e:straighten   # 8 steps: setting on/off, per-request override, a dark card on a dark screen
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:backup   # 11 steps (6 with keep_on_server=false): server backups; download straight to this PC; restore from that file
 CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples npm run e2e:webhook   # 9 steps: test, on, a validated card is POSTed (response not delayed), retries + resend, statuses, key, reset
+CONSOLE_URL=http://localhost:5173 ADMIN_TOKEN=... SAMPLES=samples SLOW_AI=http://127.0.0.1:8099/slow/v1 npm run e2e:live   # 6 steps: leave Validate while running, follow live to the end, fresh sign-in sees the running request
 ```
 
 ## Project layout

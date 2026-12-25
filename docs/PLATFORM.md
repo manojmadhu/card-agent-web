@@ -393,3 +393,16 @@ Settings in `/v1/ai/config`: `fields_enabled`, `fields_card_type`, `fields_min_c
 
 ![Result webhook](screenshots/webhook/02-deliveries.png)
 
+## 18. Live requests (API `feature/ai-field-layout`, docs/API.md §13 there)
+
+**What.** Every validation of `POST /v1/cards/validate/stream` (the console's Validate page) and `POST /v1/cards/validate` (other clients; `live.track_api`) is tracked while it runs: the same stage events the stream sends are written, a few times a second (`live.interval_s`), to the `<prefix>_live` Qdrant collection, so every API worker and server sees them. The tracking is fed from the pipeline thread, so a request carries on and stays followable after the browser leaves or closes. Results are not changed (tested with tracking on and off). Admin endpoints: `GET /v1/live` (`limit`; `{items, running, enabled}`, newest first, light fields: state `running` / `done` / `failed` / `interrupted`, current stage and its summary, steps done, status, family, run id, time) and `GET /v1/live/{id}` (the same plus `snapshot {steps, normalisedUrl, photos?, result?}`, the shape of the Validate page's state). An entry still running after `live.stale_s` (the API process stopped) is shown as `interrupted`. Entries are removed after `live.keep_s` (600 s) and capped at `live.max_items`.
+
+**Console.**
+- `src/components/validation-view.tsx`: `StraightenedPhotos` and `PipelineOutput` (pipeline card, flow strip, decision, missing sides, Stages / Result / JSON tabs), taken unchanged out of `src/pages/validate.tsx`, which now uses them; the selected stage is derived during render (the running or failing stage unless one was clicked).
+- `src/pages/live.tsx`: `/live` (nav *Operations → Live requests*, admin, badge with the number running) — table of requests (started, request id, source and programme, progress bar or decision, photos, time, *Follow live* / *Open*), refreshed every 1.5 s. `/live/:id` — *Request* card (state, request id, source, started, time, photos, progress, *Run* link when stored), the straightened card, and `PipelineOutput` on the snapshot, refreshed every 0.5 s while running; an entry no longer kept says so and links to the run history.
+- `src/components/live-notice.tsx`: on *Validate a card*, *A validation is running* with *Follow live* for each running request other than the page's own.
+- `api/endpoints.ts`: `liveList`, `liveGet`; `api/queries.ts`: `useLive`, `useLiveRun`; types `LiveState`, `LiveItem`, `LiveDetail`.
+
+**Verification.** `npm run e2e:live` (6 steps, live API + Chrome; AI classification is switched on against a slow local model so a validation runs long enough to watch, and reset at the end): a validation started on *Validate a card* keeps running after leaving the page, is listed as running with its progress and the nav badge; *Follow live* shows it stage by stage in the Validate view (straightened card, `/v1/live`) until *Card accepted automatically*, the JSON is the run's, *Run* opens the stored run; another client's API request is seen from a fresh browser session on *Validate a card* and followed to the end; an unknown id says *No longer kept here*; no page errors. The other suites (console, two-sided, AI fields, field layout, straighten, custom rules, backup, webhook) pass unchanged on the refactored Validate page.
+
+![Followed live](screenshots/live/02-following-live.png)

@@ -897,3 +897,28 @@ export interface WebhookDelivery {
   last_attempt_at?: string
 }
 
+// ---------------------------------------------------------------- live requests
+export type LiveState = "running" | "done" | "failed" | "interrupted"
+export interface LiveItem {
+  id: string
+  request_id: string | null
+  /** api = POST /v1/cards/validate, stream = /validate/stream (the console) */
+  source: "api" | "stream"
+  client: string | null
+  started_at: string
+  updated_at: string | null
+  state: LiveState
+  current: string | null
+  current_summary: string | null
+  done_steps: number
+  photos: number
+  labels: string[]
+  status: ValidationResult["status"] | null
+  run_id: string | null
+  family: string | null
+  elapsed_ms: number
+  error: string | null
+  worker: string
+}
+export interface LiveDetail extends LiveItem { snapshot: StreamSnapshot }
+

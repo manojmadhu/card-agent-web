@@ -6,7 +6,7 @@ import type { StepState, StreamPhoto, StreamSnapshot, ValidationResult } from "@
 
 export const STEP_IDS = ["ingest", "quality", "normalise", "ocr", "embed", "search", "family", "variant", "fields", "rules", "decision"] as const
 
-const STAGE_TEXT: Record<string, string> = {
+export const STAGE_TEXT: Record<string, string> = {
   ingest: "Receiving the photo…",
   quality: "Checking photo quality…",
   normalise: "Finding and straightening the card…",

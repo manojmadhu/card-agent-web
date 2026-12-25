@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeftRight, ClipboardPaste, FileJson, Files, ImagePlus, ListTree, Loader2, Play, RotateCcw, Square, Upload, X } from "lucide-react"
+import { ClipboardPaste, Files, ListTree, Loader2, Play, RotateCcw, Square, Upload, X } from "lucide-react"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
@@ -12,17 +12,15 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { CopyButton, DecisionBadge, JsonBlock, PageHeader } from "@/components/common"
-import { FlowStrip, StepTimeline } from "@/components/pipeline"
-import { CardOverlay } from "@/components/card-overlay"
-import { DecisionHeadline, ResultDetails, ResultSummary } from "@/components/result-view"
+import { CopyButton, DecisionBadge, PageHeader } from "@/components/common"
 import { SideBadge } from "@/components/photos"
-import { newRequestId, stageLabel, useValidationStream } from "@/lib/use-validation-stream"
+import { PipelineOutput, StraightenedPhotos } from "@/components/validation-view"
+import { RunningNotice } from "@/components/live-notice"
+import { newRequestId, useValidationStream } from "@/lib/use-validation-stream"
 import { pairFiles, type CardGroup } from "@/lib/pairing"
 import { api, photoCount, type CardPhotos } from "@/api/endpoints"
-import type { PhotoInfo, Side, ValidationResult } from "@/api/types"
+import type { Side, ValidationResult } from "@/api/types"
 import { ParameterInputs } from "@/components/parameter-inputs"
 import { DEFAULT_PARAMETERS, filledCount, parameterProblem } from "@/lib/custom-rules"
 import { useCards, useCustomRules, useSettings } from "@/api/queries"
@@ -83,15 +81,6 @@ interface Slot {
 /** Slots in the order their photos are sent (photoForm: front, back, image, images) = the API's photo numbers. */
 const SEND_ORDER: Record<Mode, SlotKey[]> = { one: ["image"], sides: ["front", "back"], detect: ["photo1", "photo2"] }
 
-/** Why a photo has no straightened image after the result. */
-function notStraightened(info?: PhotoInfo) {
-  switch (info?.status) {
-    case "retake": return `The photo as sent: it failed the quality check${info.quality?.issues?.length ? ` (${info.quality.issues.join(", ")})` : ""}, so it was not used.`
-    case "invalid": return "The photo as sent: it could not be read as an image."
-    case "not_used": return "The photo as sent: not used (the agent could not match it to a side of this card)."
-    default: return "The photo as sent: no straightened image was returned for it."
-  }
-}
 
 function toPhotos(mode: Mode, slots: Partial<Record<SlotKey, Slot>>): CardPhotos {
   if (mode === "one") return { image: slots.image?.file }
@@ -148,7 +137,6 @@ function PhotoSlot({ label, hint, slot, onPick, onClear, highlight, side, multip
 
 function SingleValidate() {
   const s = useValidationStream()
-  const stage = s.running ? stageLabel(s.steps) : undefined
   const qc = useQueryClient()
   const [mode, setMode] = React.useState<Mode>("one")
   const [slots, setSlots] = React.useState<Partial<Record<SlotKey, Slot>>>({})
@@ -158,8 +146,6 @@ function SingleValidate() {
   const [straighten, setStraighten] = React.useState<"setting" | "on" | "off">("setting")
   const settings = useSettings()
   const straightenSetting = settings.data?.effective?.normalise?.straighten as boolean | undefined
-  const [selected, setSelected] = React.useState<string | null>(null)
-  const [pinned, setPinned] = React.useState(false)
   const [askSide, setAskSide] = React.useState<Side | null>(null)
   const slotsRef = React.useRef(slots)
   slotsRef.current = slots
@@ -223,14 +209,6 @@ function SingleValidate() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // follow the live step until the operator picks one
-  React.useEffect(() => {
-    if (pinned) return
-    const bad = s.result ? s.steps.find((x) => (x.status === "fail" || x.status === "warn") && x.detail && x.id !== "decision") : null
-    const live = [...s.steps].reverse().find((x) => !["pending", "skip"].includes(x.status) && x.detail)
-    setSelected((bad ?? live)?.id ?? null)
-  }, [s.steps, s.result, pinned])
-
   React.useEffect(() => {
     if (s.result) {
       qc.invalidateQueries({ queryKey: ["runs"] })
@@ -251,7 +229,6 @@ function SingleValidate() {
 
   const run = () => {
     if (!n) return toast.error("Choose a card photo first")
-    setPinned(false)
     setAskSide(null)
     const sent = Object.fromEntries(ruleParams.map((p) => [p.name, (expect[p.name] ?? "").trim()]).filter(([, v]) => v))
     const problem = parameterProblem(ruleParams, sent)
@@ -277,29 +254,14 @@ function SingleValidate() {
     toast.info(`Add a photo of the ${missing}, then validate again — both photos are sent together.`)
   }
 
-  const fieldsDetail = s.steps.find((x) => x.id === "fields")?.detail as { fields?: { name: string; roi: number[]; ok: boolean; side?: Side; box?: number[] | null }[]; photos?: { photo: number; side: Side; fields: string[] }[] } | undefined
-  const r = s.result
-  const missing = r?.missing_sides ?? []
-
-  // straightened photos: 2.1 sends one per photo; 2.0 sends one image
   // the photos as sent, in the API's photo order (front, back, image, images): photo i of the stream is sent[i]
   const sent = SEND_ORDER[mode].map((k) => slots[k]).filter(Boolean) as Slot[]
-  // one entry per photo sent: a photo without a straightened image yet (still processing, or never straightened
-  // because it failed the quality gate or no card edge was found) shows the photo as picked, never an empty box
-  const straightened = s.photos.length
-    ? Array.from({ length: Math.max(sent.length, ...s.photos.map((x) => x.photo + 1)) }, (_, i) => {
-        const p = s.photos.find((x) => x.photo === i)
-        const info = r?.photos?.find((x) => x.photo === i)
-        const side = p?.side ?? info?.side ?? null
-        const rows = fieldsDetail?.fields?.filter((f) => (f.side ?? "front") === (side ?? "front") && (fieldsDetail.photos?.find((x) => x.photo === i)?.fields.includes(f.name) ?? !f.side))
-        return { key: i, label: p?.label ?? "", side, url: p?.normalisedUrl ?? null, original: sent[i]?.url ?? null, info, rois: rows }
-      })
-    : [{ key: 0, label: "", side: null as Side | null, url: s.normalisedUrl ?? null, original: sent[0]?.url ?? null, info: r?.photos?.[0], rois: s.normalisedUrl ? fieldsDetail?.fields : undefined }]
   const inputs = (Object.entries(slots) as [SlotKey, Slot][]).filter(([, v]) => v)
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
       <div className="space-y-4">
+        <RunningNotice exclude={s.running ? requestId : undefined} />
         <Card>
           <CardHeader>
             <CardTitle>Card photos</CardTitle>
@@ -392,106 +354,11 @@ function SingleValidate() {
             )}
           </CardContent>
         </Card>
-        <Card className="gap-3">
-          <CardHeader>
-            <CardTitle className="text-sm">{straightened.some((x) => x.url) ? (straightened.length > 1 ? "Straightened photos" : "Straightened card") : "Input"}</CardTitle>
-            <CardDescription>{straightened.some((x) => x.url) ? "As the agent sees them, with the field regions read from each side" : "The photos you selected"}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {straightened.some((x) => x.url)
-              ? straightened.map((p) => (
-                  <div key={p.key} className="space-y-1">
-                    {straightened.length > 1 && (
-                      <div className="flex items-center gap-1.5 text-xs">
-                        Photo {p.key + 1} <SideBadge side={p.side} />
-                        {r?.photos?.find((x) => x.photo === p.key)?.side_corrected && (
-                          <Badge variant="outline" className="border-review/50 h-5 gap-1 px-1.5 text-[10px]"><ArrowLeftRight className="size-3" /> side corrected</Badge>
-                        )}
-                      </div>
-                    )}
-                    <CardOverlay src={p.url ?? p.original} rois={p.url ? p.rois?.map((f) => ({ name: f.name, roi: f.box ?? f.roi, ok: f.ok })) : undefined} scanning={s.running} stage={stage} />
-                    {!p.url && p.original && (
-                      <div className={cn("text-[11px]", !s.running && p.info && p.info.status !== "used" ? "text-review" : "text-muted-foreground")} data-testid={`photo-${p.key}-original`}>
-                        {s.running ? "The photo as sent; straightening…" : notStraightened(p.info)}
-                      </div>
-                    )}
-                  </div>
-                ))
-              : inputs.length
-                ? inputs.map(([k, v]) => <CardOverlay key={k} src={v.url} scanning={s.running} stage={stage} />)
-                : <CardOverlay src={null} />}
-          </CardContent>
-        </Card>
+        <StraightenedPhotos s={s} sent={sent.map((x) => x.url)} inputs={inputs.map(([k, v]) => ({ key: k, url: v.url }))} />
       </div>
 
       <div className="min-w-0 space-y-4">
-        <Card className={cn(r && (r.status === "ACCEPT" ? "border-accept/40" : r.status === "REVIEW" ? "border-review/50" : "border-reject/40"))}>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              Pipeline {s.running && <Badge variant="outline" className="text-chart-4 animate-pulse">live</Badge>}
-              {s.photos.length > 1 && <Badge variant="secondary">{s.photos.length} photos</Badge>}
-            </CardTitle>
-            <CardDescription>Server-sent events from <span className="font-mono">/v1/cards/validate/stream</span>. Click a stage for its evidence.</CardDescription>
-            {r && (
-              <CardAction className="text-muted-foreground tabular text-xs">
-                server {ms(r.processing_ms)} · end-to-end {ms(s.elapsedMs)}
-              </CardAction>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <FlowStrip steps={s.steps} selected={selected} onSelect={(id) => { setPinned(true); setSelected(id) }} />
-            {s.error && (
-              <Alert variant="destructive">
-                <AlertTitle>Validation did not complete</AlertTitle>
-                <AlertDescription>
-                  {s.error}
-                  {n > 1 && /front|back|images|at most|send a card photo/i.test(s.error) && <div className="mt-1 text-xs">Two-photo validation needs a card agent with two-sided support (schema 2.1). Use “One photo” with older servers.</div>}
-                </AlertDescription>
-              </Alert>
-            )}
-            {r && (
-              <>
-                <DecisionHeadline r={r} />
-                {missing.length > 0 && (
-                  <div className="border-reject/40 bg-reject/5 flex flex-wrap items-center gap-3 rounded-lg border p-3">
-                    <ImagePlus className="text-reject size-5" />
-                    <div className="min-w-0 flex-1 text-sm">
-                      <b>This programme needs the {missing.join(" and ")} of the card.</b>
-                      <div className="text-muted-foreground text-xs">Add that photo and validate again — both photos go in one new request; the agent keeps no partial state.</div>
-                    </div>
-                    {missing.map((m) => (
-                      <Button key={m} size="sm" onClick={() => addMissingSide(m)}><ImagePlus /> Add a photo of the {m}</Button>
-                    ))}
-                  </div>
-                )}
-                <ResultSummary r={r} />
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        <Tabs defaultValue="steps">
-          <TabsList>
-            <TabsTrigger value="steps"><ListTree /> Stages</TabsTrigger>
-            <TabsTrigger value="result" disabled={!r}>Result</TabsTrigger>
-            <TabsTrigger value="json" disabled={!r}><FileJson /> JSON</TabsTrigger>
-          </TabsList>
-          <TabsContent value="steps" className="mt-3">
-            <StepTimeline steps={s.steps} selected={selected} setSelected={(id) => { setPinned(true); setSelected(id) }} />
-          </TabsContent>
-          <TabsContent value="result" className="mt-3">{r && <ResultDetails r={r} />}</TabsContent>
-          <TabsContent value="json" className="mt-3">
-            {r && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">Response · schema {r.schema_version}</CardTitle>
-                  <CardAction><CopyButton text={JSON.stringify(r, null, 2)} /></CardAction>
-                </CardHeader>
-                <CardContent><JsonBlock value={r} /></CardContent>
-              </Card>
-            )}
-          </TabsContent>
-        </Tabs>
+        <PipelineOutput key={s.startedAt ?? 0} s={s} photoCount={n} onAddMissingSide={addMissingSide} />
       </div>
     </div>
   )

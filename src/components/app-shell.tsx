@@ -1,6 +1,6 @@
 import * as React from "react"
 import { NavLink, useLocation, useNavigate } from "react-router-dom"
-import { Activity, Bot, ClipboardCheck, CreditCard, DatabaseBackup, DatabaseZap, Webhook, Eye, EyeOff, FlaskConical, Gauge, History, KeyRound, ListChecks, LogOut, Moon, Plus, ScanLine, Search, ServerCog, ShieldCheck, SlidersHorizontal, Sun } from "lucide-react"
+import { Activity, Bot, ClipboardCheck, CreditCard, DatabaseBackup, DatabaseZap, RadioTower, Webhook, Eye, EyeOff, FlaskConical, Gauge, History, KeyRound, ListChecks, LogOut, Moon, Plus, ScanLine, Search, ServerCog, ShieldCheck, SlidersHorizontal, Sun } from "lucide-react"
 import {
   Sidebar,
   SidebarContent,
@@ -25,7 +25,7 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { Kbd } from "@/components/ui/kbd"
 import { useTheme } from "@/components/theme-provider"
 import { useConnection } from "@/auth/connection"
-import { useCards, useReady, useReviewQueue } from "@/api/queries"
+import { useCards, useLive, useReady, useReviewQueue } from "@/api/queries"
 import { cn } from "@/lib/utils"
 import { ConnectDialog } from "@/components/connect-dialog"
 
@@ -43,6 +43,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "Overview", icon: Gauge, admin: true, match: /^\/$/ },
       { to: "/validate", label: "Validate a card", icon: ScanLine },
+      { to: "/live", label: "Live requests", icon: RadioTower, admin: true },
       { to: "/review", label: "Review queue", icon: ClipboardCheck, admin: true },
       { to: "/runs", label: "Run history", icon: History, admin: true },
     ],
@@ -77,6 +78,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
 export const TITLES: [RegExp, string][] = [
   [/^\/$/, "Overview"],
   [/^\/validate/, "Validate a card"],
+  [/^\/live/, "Live requests"],
   [/^\/review/, "Review queue"],
   [/^\/runs\/.+/, "Run"],
   [/^\/runs/, "Run history"],
@@ -108,6 +110,8 @@ function AppSidebar() {
   const ready = useReady()
   const queue = useReviewQueue({}, c.isAdmin)
   const pending = c.isAdmin ? queue.data?.pages[0]?.pending : undefined
+  const liveQ = useLive(c.isAdmin, 5000)
+  const running = c.isAdmin ? liveQ.data?.running : undefined
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
@@ -144,6 +148,7 @@ function AppSidebar() {
                       </NavLink>
                     </SidebarMenuButton>
                     {it.to === "/review" && !!pending && <SidebarMenuBadge className="bg-review/25 text-foreground">{pending}</SidebarMenuBadge>}
+                    {it.to === "/live" && !!running && <SidebarMenuBadge className="bg-chart-4/25 text-foreground" data-testid="nav-live-running">{running}</SidebarMenuBadge>}
                   </SidebarMenuItem>
                 )
               })}

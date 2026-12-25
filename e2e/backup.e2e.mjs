@@ -65,7 +65,10 @@ page = await ctx.newPage()
 const pageErrors = []
 page.on("pageerror", (e) => pageErrors.push(e.message))
 console.log(`Backup & restore e2e — ${URL}`)
-let P, first, uploaded, file, keep, exported
+let P, first, uploaded, file, keep, exported, AGENT, EXTRA
+// the agent's collections (refs, families, runs, evaluations and any the agent has added since); the restore
+// steps restore only refs and families, so every other one is unticked
+const agentCollections = async () => (await api("GET", "/backups/qdrant")).body.collections.filter((c) => c.agent).map((c) => c.name)
 const downloads = async (n, action) => {
   const got = []
   const done = new Promise((resolve) => {
@@ -77,7 +80,10 @@ const downloads = async (n, action) => {
   return got
 }
 // toasts sit over the table's action buttons for a few seconds; wait until they are gone
-const noToasts = () => page.waitForFunction(() => !document.querySelector("[data-sonner-toast]"), null, { timeout: 20000 })
+const noToasts = async () => {
+  await page.mouse.move(2, 2)                                              // a hovered toast does not close
+  await page.waitForFunction(() => !document.querySelector("[data-sonner-toast]"), null, { timeout: 20000 })
+}
 const gunzipLines = (f) => zlib.gunzipSync(fs.readFileSync(f)).toString().split("\n").filter(Boolean)
 const RUN = Math.random().toString(16).slice(2, 8)               // copies get new names on every run
 
@@ -91,6 +97,8 @@ await step("sign in; the page shows the Qdrant connection and its collections", 
   await page.getByTestId("qdrant-status").waitFor()
   if (!(await page.getByTestId("qdrant-status").innerText()).includes("connected")) throw new Error("not connected")
   P = await prefix()
+  AGENT = await agentCollections()
+  EXTRA = AGENT.filter((n) => n !== `${P}_refs` && n !== `${P}_families`)
   keep = (await api("GET", "/backups")).body.keep_on_server !== false
   console.log(`    (backups kept on the server: ${keep})`)
   for (const c of ["refs", "families", "runs", "evaluations"]) await page.getByTestId(`collection-${P}_${c}`).waitFor()
@@ -104,13 +112,13 @@ if (keep) await step("select the agent's collections and back them up", async ()
   const before = (await backups()).length
   await page.getByRole("button", { name: /Select the agent's collections/ }).click()
   await page.locator("#backup-note").fill("e2e before delete")
-  if (!(await page.getByTestId("backup-create").innerText()).includes("Back up on server (4)")) throw new Error(await page.getByTestId("backup-create").innerText())
+  if (!(await page.getByTestId("backup-create").innerText()).includes(`Back up on server (${AGENT.length})`)) throw new Error(await page.getByTestId("backup-create").innerText())
   await page.getByTestId("backup-create").click()
   await waitText("created")
   const items = await backups()
   if (items.length !== before + 1) throw new Error("not listed")
   first = items[0]
-  if (first.note !== "e2e before delete" || first.collections.length !== 4 || first.origin !== "manual") throw new Error(JSON.stringify(first))
+  if (first.note !== "e2e before delete" || first.collections.length !== AGENT.length || first.origin !== "manual") throw new Error(JSON.stringify(first))
   await page.getByTestId(`backup-${first.id}`).waitFor()
   await shot("02-backup-created", false)
 })
@@ -141,8 +149,7 @@ if (keep) await step("restore a copy under new names: live data untouched, no co
   await page.getByTestId(`backup-restore-${uploaded.id}`).click()
   const d = page.getByTestId("restore-dialog")
   await d.waitFor()
-  await d.getByLabel(`Restore ${P}_runs`).click()                       // only two of the four
-  await d.getByLabel(`Restore ${P}_evaluations`).click()
+  for (const n of EXTRA) await d.getByLabel(`Restore ${n}`).click()        // only refs and families
   await d.getByTestId(`restore-target-${P}_refs`).fill(`e2e_copy_${RUN}_refs`)
   await d.getByTestId(`restore-target-${P}_families`).fill(`e2e_copy_${RUN}_families`)
   await d.getByText("new collection").first().waitFor()
@@ -166,8 +173,7 @@ if (keep) await step("restore over the live data: a deleted programme comes back
   await page.getByTestId(`backup-restore-${first.id}`).click()
   const d = page.getByTestId("restore-dialog")
   await d.waitFor()
-  await d.getByLabel(`Restore ${P}_runs`).click()
-  await d.getByLabel(`Restore ${P}_evaluations`).click()
+  for (const n of EXTRA) await d.getByLabel(`Restore ${n}`).click()
   if (!(await page.getByTestId("restore-submit").isDisabled())) throw new Error("restore enabled before typing RESTORE")
   await page.locator("#restore-confirm").fill("RESTORE")
   await page.getByTestId("restore-submit").click()
@@ -210,8 +216,8 @@ await step("download a backup straight to this PC: nothing is kept on the server
   await dl.saveAs(exported)
   const lines = gunzipLines(exported)
   const head = JSON.parse(lines[0])
-  if (head.origin !== "export" || head.collections.length !== 4) throw new Error(lines[0])
-  if (lines.filter((l) => l.startsWith('{"type": "end"')).length !== 4) throw new Error("incomplete file")
+  if (head.origin !== "export" || head.collections.length !== AGENT.length) throw new Error(lines[0])
+  if (lines.filter((l) => l.startsWith('{"type": "end"')).length !== AGENT.length) throw new Error("incomplete file")
   await waitText("nothing kept on the server")
   if ((await backups()).length !== before) throw new Error("a backup was kept on the server")
 })
@@ -221,7 +227,7 @@ await step("restore from that file: a copy under new names", async () => {
   const d = page.getByTestId("restore-dialog")
   await d.waitFor()
   if (!(await d.innerText()).includes("Restore from e2e-")) throw new Error("title")
-  for (const c of ["runs", "evaluations"]) await d.getByLabel(`Restore ${P}_${c}`).click()
+  for (const n of EXTRA) await d.getByLabel(`Restore ${n}`).click()
   await d.getByTestId(`restore-target-${P}_refs`).fill(`e2e_file_${RUN}_refs`)
   await d.getByTestId(`restore-target-${P}_families`).fill(`e2e_file_${RUN}_families`)
   if (await page.locator("#restore-confirm").count()) throw new Error("confirmation asked for new collections")
@@ -239,7 +245,7 @@ await step("restore from the file over the live data, the current data downloade
   await page.locator("#restore-file").setInputFiles(exported)
   const d = page.getByTestId("restore-dialog")
   await d.waitFor()
-  for (const c of ["runs", "evaluations"]) await d.getByLabel(`Restore ${P}_${c}`).click()
+  for (const n of EXTRA) await d.getByLabel(`Restore ${n}`).click()
   const saveFirst = page.locator("#restore-save-first")
   if ((await saveFirst.getAttribute("aria-checked")) !== (keep ? "false" : "true")) throw new Error("download-first default")
   if (keep) {
